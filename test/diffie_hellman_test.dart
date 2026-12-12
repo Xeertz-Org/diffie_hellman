@@ -25,27 +25,31 @@ void main() {
 
           Stopwatch cStopwatch = Stopwatch()..start();
 
-          BigInt secretKey = engine.computeSecretKey(
-            otherKeyPair.publicKey.value,
+          final secretKey = engine.computeSharedSecretBytes(
+            otherKeyPair.publicKey,
+          );
+          final otherSecretKey = otherEngine.computeSharedSecretBytes(
+            engine.publicKey!,
           );
 
           cStopwatch.stop();
 
           expect(
-            engine.publicKey!.value.bitLength,
-            inInclusiveRange(
-              engine.parameter.p.bitLength - 15,
-              engine.parameter.p.bitLength,
+            engine.publicKey!.value,
+            allOf(
+              greaterThan(BigInt.one),
+              lessThan(engine.parameter.p - BigInt.one),
             ),
           );
-          expect(engine.privateKey!.value.bitLength, engine.parameter.l);
           expect(
-            secretKey.bitLength,
-            inInclusiveRange(
-              engine.parameter.p.bitLength - 15,
-              engine.parameter.p.bitLength,
-            ),
+            engine.privateKey!.value,
+            allOf(greaterThan(BigInt.one), lessThan(engine.parameter.q!)),
           );
+          if (engine.parameter.l != null) {
+            expect(engine.privateKey!.value.bitLength, engine.parameter.l!);
+          }
+          expect(secretKey, otherSecretKey);
+          expect(secretKey.length, (engine.parameter.p.bitLength + 7) >> 3);
 
           gTimes.add(gStopwatch.elapsedMilliseconds);
           cTimes.add(cStopwatch.elapsedMilliseconds);
@@ -61,7 +65,7 @@ void main() {
 
         print('---------- Group: $group (l=${engine.parameter.l}) ----------');
         print('generateKeyPair() mean: $meanGTime ms');
-        print('computeSecretKey() mean: $meanCTime ms');
+        print('computeSharedSecretBytes() mean: $meanCTime ms');
         print('-----------------------------------------------');
         print('\n');
       });

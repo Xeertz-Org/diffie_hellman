@@ -1,8 +1,19 @@
 import 'package:diffie_hellman/diffie_hellman.dart';
+import 'package:equatable/equatable.dart';
 import 'package:test/test.dart';
 
 void main() {
   group('Test DhKeyPair', () {
+    test('private keys and pairs have a fixed log representation', () {
+      final original = EquatableConfig.stringify;
+      addTearDown(() => EquatableConfig.stringify = original);
+      final pair = DhPkcs3Engine.fromGroup(DhGroup.g14).generateKeyPair();
+      for (final stringify in [true, false]) {
+        EquatableConfig.stringify = stringify;
+        expect(pair.privateKey.toString(), 'DhPrivateKey');
+        expect(pair.toString(), 'DhKeyPair');
+      }
+    });
     test('constructor', () {
       DhPublicKey publicKey = DhPublicKey.fromPem(
         '-----BEGIN PUBLIC KEY-----'
@@ -89,5 +100,79 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    test('keys with same values compare equal', () {
+      DhParameter parameter = DhParameter(
+        p: BigInt.from(23),
+        g: BigInt.from(5),
+      );
+      DhPublicKey publicKey = DhPublicKey(BigInt.from(8), parameter: parameter);
+      DhPrivateKey privateKey = DhPrivateKey(
+        BigInt.from(7),
+        parameter: parameter,
+      );
+
+      expect(DhPublicKey(BigInt.from(8), parameter: parameter), publicKey);
+      expect(
+        DhPublicKey(BigInt.from(8), parameter: parameter).hashCode,
+        publicKey.hashCode,
+      );
+      expect(DhPrivateKey(BigInt.from(7), parameter: parameter), privateKey);
+      expect(
+        DhPrivateKey(BigInt.from(7), parameter: parameter).hashCode,
+        privateKey.hashCode,
+      );
+    });
+
+    test('PEM round-tripped keys compare equal', () {
+      DhParameter parameter = DhParameter(
+        p: BigInt.from(23),
+        g: BigInt.from(5),
+      );
+      DhPublicKey publicKey = DhPublicKey(BigInt.from(8), parameter: parameter);
+      DhPrivateKey privateKey = DhPrivateKey(
+        BigInt.from(7),
+        parameter: parameter,
+      );
+
+      expect(DhPublicKey.fromPem(publicKey.toPem()), publicKey);
+      expect(DhPrivateKey.fromPem(privateKey.toPem()), privateKey);
+    });
+
+    for (DhGroup group in DhGroup.values) {
+      test(
+        '${group.name} X9.42 keys preserve the domain and omit local length',
+        () {
+          DhParameter parameter = group.parameter;
+          DhPublicKey publicKey = DhPublicKey(
+            BigInt.from(8),
+            parameter: parameter,
+          );
+          DhPrivateKey privateKey = DhPrivateKey(
+            BigInt.from(7),
+            parameter: parameter,
+          );
+
+          expect(publicKey.supportsEncoding(DhKeyEncoding.x942), isTrue);
+          expect(privateKey.supportsEncoding(DhKeyEncoding.x942), isTrue);
+          expect(
+            DhPublicKey.fromPem(publicKey.toPem(encoding: DhKeyEncoding.x942)),
+            DhPublicKey(
+              publicKey.value,
+              parameter: parameter.copyWith(clearL: true),
+            ),
+          );
+          expect(
+            DhPrivateKey.fromPem(
+              privateKey.toPem(encoding: DhKeyEncoding.x942),
+            ),
+            DhPrivateKey(
+              privateKey.value,
+              parameter: parameter.copyWith(clearL: true),
+            ),
+          );
+        },
+      );
+    }
   });
 }

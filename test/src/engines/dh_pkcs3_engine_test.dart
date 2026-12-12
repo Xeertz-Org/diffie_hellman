@@ -1,55 +1,39 @@
+// ignore_for_file: deprecated_member_use_from_same_package
+
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
 import 'package:diffie_hellman/diffie_hellman.dart';
+import 'package:diffie_hellman/src/groups/dh_groups.dart';
 import 'package:test/test.dart';
+
+BigInt findSmallOrderElement(DhParameter parameter, int order) {
+  for (BigInt base = BigInt.two; base < BigInt.from(100); base += BigInt.one) {
+    BigInt candidate = base.modPow(
+      (parameter.p - BigInt.one) ~/ BigInt.from(order),
+      parameter.p,
+    );
+    if (candidate > BigInt.one &&
+        candidate < parameter.p - BigInt.one &&
+        candidate.modPow(BigInt.from(order), parameter.p) == BigInt.one) {
+      return candidate;
+    }
+  }
+  throw StateError('No small-order element found');
+}
 
 void main() {
   group('Test constructors', () {
     test('fromKeyPair', () {
-      DhParameter parameter = DhParameter(
-        p: BigInt.parse(
-          '1705981236470358725694168947912340905184016456649447827905035366'
-          '423517535309908785587707055879384617579501090023314190176825'
-          '906194053926198680818787330824514093789425038991297310899347'
-          '879603007390591295367927989200428479181392167186038274353771'
-          '051467944239198579360702639880632257276543722599876705523832'
-          '383110847754263857714814930133028553636527166334698763092635'
-          '309746869886837672874917937355659269162487244401397961380983'
-          '492065819046040513532179748873242190063094003226840334898050'
-          '065909470313763757295606726586211667148768695097521928028357'
-          '150201410623989347868579314525119658923402674799093063288032'
-          '9238408161847',
-        ),
-        g: BigInt.two,
-      );
-      DhKeyPair keyPair = DhKeyPair(
+      final parameter = DhGroup.ffdhe3072.parameter;
+      final generated = DhPkcs3Engine.fromGroup(
+        DhGroup.ffdhe3072,
+      ).generateKeyPair();
+      final keyPair = DhKeyPair(
+        privateKey: DhPrivateKey.fromPem(generated.privateKey.toPem()),
         publicKey: DhPublicKey.fromPem(
-          '-----BEGIN PUBLIC KEY-----'
-          'MIICJDCCARcGCSqGSIb3DQEDATCCAQgCggEBAIcjxlcFdybmHMukoDlQbpv7gnXQ58Lf'
-          'KITR+nZQbuRXeJCXHDm1sB40IrvRNzU1fGwlCjHpmdcV6NUEiD2T39xVFxX8p8+I80EK'
-          'xopImraK2+Q9AKJKFOwyF7akwhggdRLg9lQ3oVLEhJdRRjRvX88gT77kiYOWnjVdWSs7'
-          '/94dJrWDLxRKSbdt3C2T7eaoaFjb6AgzL/LPLtl1Z4u9zprCgVBLDXaLl8P+4PCYhHLB'
-          'aHDLO3xptDI3g/rD4dFmAve60hw6lcQe8DwUrepJATa3WGreRM3GmlzaHjia8y7lmPi/'
-          'n8StPoThQwo+l5wL4OuJoj+AKSKuFNdSi0rVajcCAQIDggEFAAKCAQB+ZF2EgwIZWZkd'
-          'RDzrIv3lRlBg/v1AYaYytjDzeL6G3NxvcB9uXBtsHJu9E9K0TRs2B0zYCX1v9yhAwM9r'
-          'YGOqnjflqAVMhodtjLURCvamslEbnoCg3Gm8uYPu6KkTvDpjPGedKOjQNWAgJQREi1Wv'
-          '+ZgTSR4TnzIFmPsxaWgifIV9Eo+mnHtMk9BynX5c4eh3FUwSAcilT4UbMHHDzNwYDda3'
-          'gu3CQKDun+nF3nFYWg1iRZHr/6pjOgngIMPX4YSzpezbk3EXGe2qYKDBOxWoepIHnWt3'
-          'e+8gWxPdyXB6oB3P/7+xrIXw4myJ0I2o8j78sq4hKXA0LQq1y2m8yrJ9'
-          '-----END PUBLIC KEY-----',
-        ),
-        privateKey: DhPrivateKey.fromPem(
-          '-----BEGIN PRIVATE KEY-----'
-          'MIICJgIBADCCARcGCSqGSIb3DQEDATCCAQgCggEBAIcjxlcFdybmHMukoDlQbpv7gnXQ'
-          '58LfKITR+nZQbuRXeJCXHDm1sB40IrvRNzU1fGwlCjHpmdcV6NUEiD2T39xVFxX8p8+I'
-          '80EKxopImraK2+Q9AKJKFOwyF7akwhggdRLg9lQ3oVLEhJdRRjRvX88gT77kiYOWnjVd'
-          'WSs7/94dJrWDLxRKSbdt3C2T7eaoaFjb6AgzL/LPLtl1Z4u9zprCgVBLDXaLl8P+4PCY'
-          'hHLBaHDLO3xptDI3g/rD4dFmAve60hw6lcQe8DwUrepJATa3WGreRM3GmlzaHjia8y7l'
-          'mPi/n8StPoThQwo+l5wL4OuJoj+AKSKuFNdSi0rVajcCAQIEggEEAoIBAEjucSf/Cfbj'
-          'eH3DcsQFyPbCj3O1ZjErOPVfafN2sABD6S9/vvM3PDD5C+W+V5/hDPhSom7SoVWxa5Os'
-          'ohJWkomtg1Lf44r+SYq1rSYflUXBtzovuP6+8po1BJuwQ2Xlgu73pzVUpbs7eadMSG/U'
-          '4PytlhOzbni3Hs9jNFMQKYEk6oTx9MgAwuxRjAY1vJ+xFAlIdKpT0HWmqOeELT3Ud/kR'
-          'FaNOvulYLzMBuc3yeAlX5rAgfKRm43kILvgiZrNwh31QEPfwyRH0KsiwNU1lA404BsZY'
-          'j3BrXtiwEO9dgxMuhMKz4xzpjL6rJxTAukJ0G2CzLCT9t47H9RgA9tz/0ig='
-          '-----END PRIVATE KEY-----',
+          generated.publicKey.toPem(encoding: DhKeyEncoding.x942),
         ),
       );
       DhPkcs3Engine engine = DhPkcs3Engine.fromKeyPair(keyPair);
@@ -60,6 +44,52 @@ void main() {
       expect(engine.privateKey, keyPair.privateKey);
       expect(engine.secretKey, isNull);
     });
+    test(
+      'import checks both halves and never includes the private value in errors',
+      () {
+        final pair = DhPkcs3Engine.fromGroup(
+          DhGroup.ffdhe2048,
+        ).generateKeyPair();
+        final p = pair.parameter;
+
+        for (final (x, y) in [
+          (BigInt.zero, pair.publicKey.value),
+          (BigInt.one, pair.publicKey.value),
+          (p.q!, pair.publicKey.value),
+          (pair.privateKey.value, p.p - pair.publicKey.value),
+          (BigInt.two, p.g.modPow(BigInt.two, p.p)),
+        ]) {
+          final input = DhKeyPair(
+            publicKey: DhPublicKey(y, parameter: p),
+            privateKey: DhPrivateKey(x, parameter: p),
+          );
+          expect(
+            () => DhPkcs3Engine.fromKeyPair(input),
+            throwsA(
+              isA<ArgumentError>().having(
+                (e) => e.invalidValue,
+                'invalidValue',
+                isNull,
+              ),
+            ),
+          );
+        }
+      },
+    );
+
+    test('legacy RFC 5114 length applies to the imported key only', () {
+      final group = DhGroup.g23.parameter;
+      final domain = group.copyWith(l: group.q!.bitLength);
+      final x = group.q! - BigInt.two;
+      final pair = DhKeyPair(
+        privateKey: DhPrivateKey(x, parameter: domain),
+        publicKey: DhPublicKey(domain.g.modPow(x, domain.p), parameter: group),
+      );
+      final engine = DhPkcs3Engine.fromKeyPair(pair);
+      expect(engine.keyPair, same(pair));
+      expect(engine.generateKeyPair().parameter.l, isNull);
+    });
+
     test('fromGroup', () {
       DhParameter parameterSpec = DhGroup.g14.parameter;
       DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
@@ -101,25 +131,34 @@ void main() {
     expect(engine.publicKey, isNotNull);
     expect(engine.privateKey, isNotNull);
     expect(
-      engine.publicKey!.value.bitLength,
-      inInclusiveRange(parameter.p.bitLength - 5, parameter.p.bitLength),
+      engine.publicKey!.value,
+      allOf(greaterThan(BigInt.one), lessThan(parameter.p - BigInt.one)),
     );
     expect(engine.privateKey!.value.bitLength, DhGroup.g18.parameter.l);
     expect(engine.secretKey, isNull);
   });
 
+  test('Test generateKeyPair uses FFDHE short exponent size', () {
+    DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.ffdhe2048);
+
+    engine.generateKeyPair();
+
+    expect(engine.privateKey!.value.bitLength, DhGroup.ffdhe2048.parameter.l);
+    expect(engine.parameter.q, (engine.parameter.p - BigInt.one) ~/ BigInt.two);
+  });
+
   group('Test computeSecretKey', () {
     test('wrong setup', () {
-      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g1);
-      DhPkcs3Engine otherEngine = DhPkcs3Engine.fromGroup(DhGroup.g2);
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+      DhPkcs3Engine otherEngine = DhPkcs3Engine.fromGroup(DhGroup.g15);
 
-      DhKeyPair keyPair = engine.generateKeyPair();
       DhKeyPair otherKeyPair = otherEngine.generateKeyPair();
-      BigInt secretKey = engine.computeSecretKey(otherKeyPair.publicKey.value);
-      BigInt otherSecretKey = otherEngine.computeSecretKey(
-        keyPair.publicKey.value,
+      engine.generateKeyPair();
+
+      expect(
+        () => engine.computeSharedSecretBytes(otherKeyPair.publicKey),
+        throwsA(isA<ArgumentError>()),
       );
-      expect(secretKey, isNot(equals(otherSecretKey)));
     });
     test('success', () {
       DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g18);
@@ -127,18 +166,234 @@ void main() {
 
       DhKeyPair keyPair = engine.generateKeyPair();
       DhKeyPair otherKeyPair = otherEngine.generateKeyPair();
-      BigInt secretKey = engine.computeSecretKey(otherKeyPair.publicKey.value);
-      BigInt otherSecretKey = otherEngine.computeSecretKey(
-        keyPair.publicKey.value,
+      Uint8List secretKey = engine.computeSharedSecretBytes(
+        otherKeyPair.publicKey,
+      );
+      Uint8List otherSecretKey = otherEngine.computeSharedSecretBytes(
+        keyPair.publicKey,
       );
       expect(secretKey, otherSecretKey);
+      expect(engine.secretKey, isNull);
+      expect(secretKey.length, (keyPair.parameter.p.bitLength + 7) >> 3);
+    });
+
+    test('legacy raw API validates and stores secret', () {
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+      DhPkcs3Engine otherEngine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+
+      engine.generateKeyPair();
+      DhKeyPair otherKeyPair = otherEngine.generateKeyPair();
+
+      BigInt secretKey = engine.computeSecretKey(otherKeyPair.publicKey.value);
+
+      expect(secretKey, engine.secretKey);
+    });
+
+    test('invalid public values are rejected', () {
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+      engine.generateKeyPair();
+      DhParameter parameter = engine.parameter;
+
+      for (BigInt value in [
+        BigInt.zero,
+        BigInt.one,
+        parameter.p - BigInt.one,
+        parameter.p,
+        parameter.p + BigInt.one,
+      ]) {
+        expect(
+          () => engine.computeSharedSecretBytes(
+            DhPublicKey(value, parameter: parameter),
+          ),
+          throwsA(isA<ArgumentError>()),
+        );
+      }
+    });
+
+    test('small subgroup values are rejected', () {
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g24);
+      engine.generateKeyPair();
+      DhParameter parameter = engine.parameter;
+      BigInt smallOrderElement = findSmallOrderElement(parameter, 7);
+
       expect(
-        secretKey.bitLength,
-        inInclusiveRange(
-          keyPair.parameter.p.bitLength - 10,
-          keyPair.parameter.p.bitLength,
+        () => engine.computeSharedSecretBytes(
+          DhPublicKey(smallOrderElement, parameter: parameter),
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect(parameter.q, BigInt.parse(g24Q, radix: 16));
+    });
+
+    test('secret is cleared after regenerating keys', () {
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+      DhPkcs3Engine otherEngine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+
+      engine.generateKeyPair();
+      DhKeyPair otherKeyPair = otherEngine.generateKeyPair();
+      engine.computeSecretKey(otherKeyPair.publicKey.value);
+      expect(engine.secretKey, isNotNull);
+
+      engine.generateKeyPair();
+
+      expect(engine.secretKey, isNull);
+    });
+
+    test('HKDF uses the fixed-width secret and truncates its last block', () {
+      final named = DhGroup.ffdhe2048.parameter;
+      final parameter = named.copyWith(clearL: true);
+      final x = (parameter.q! + BigInt.one) >> 1;
+      final pair = DhKeyPair(
+        privateKey: DhPrivateKey(x, parameter: parameter),
+        publicKey: DhPublicKey(
+          parameter.g.modPow(x, parameter.p),
+          parameter: parameter,
         ),
       );
+      final engine = DhPkcs3Engine.fromKeyPair(pair);
+      final peer = DhPublicKey(BigInt.from(4), parameter: parameter);
+      expect(engine.computeSharedSecretBytes(peer), [
+        ...List.filled(255, 0),
+        2,
+      ]);
+
+      // Independent Python hmac result for 255 zero bytes followed by 0x02.
+      final key = engine.deriveKey(
+        peer,
+        salt: List.filled(65, 255),
+        info: [0, 255],
+        length: 65,
+      );
+      expect(
+        sha256.convert(key).toString(),
+        'c0b4b5c62613665fd39deff73d1ba2ad2af0e16e71e77276455a08e18c7fda1f',
+      );
+    });
+
+    test(
+      'modern calls and failed operations discard a previous raw secret',
+      () {
+        final engine = DhPkcs3Engine.fromGroup(DhGroup.ffdhe2048)
+          ..generateKeyPair();
+        final peer = DhPkcs3Engine.fromGroup(
+          DhGroup.ffdhe2048,
+        ).generateKeyPair().publicKey;
+        final other = DhPublicKey(
+          peer.value,
+          parameter: DhGroup.ffdhe3072.parameter,
+        );
+        for (final operation in <void Function()>[
+          () => engine.computeSharedSecretBytes(peer),
+          () => engine.deriveKey(peer, salt: []),
+          () => expect(
+            () => engine.computeSecretKey(BigInt.one),
+            throwsArgumentError,
+          ),
+          () => expect(
+            () => engine.computeSharedSecretBytes(other),
+            throwsArgumentError,
+          ),
+          for (final length in [0, 8161])
+            () => expect(
+              () => engine.deriveKey(peer, salt: [], length: length),
+              throwsArgumentError,
+            ),
+        ]) {
+          engine.computeSecretKey(peer.value);
+          expect(engine.secretKey, isNotNull);
+          operation();
+          expect(engine.secretKey, isNull);
+        }
+      },
+    );
+
+    test('named safe-prime checks agree with the subgroup equation', () {
+      final engine = DhPkcs3Engine.fromGroup(DhGroup.ffdhe2048)
+        ..generateKeyPair();
+      final domain = engine.parameter;
+      for (final y in [
+        BigInt.two,
+        BigInt.from(3),
+        BigInt.from(17),
+        engine.publicKey!.value,
+        domain.p - engine.publicKey!.value,
+        domain.p - BigInt.two,
+      ]) {
+        final peer = DhPublicKey(
+          y,
+          parameter: domain.copyWith(clearQ: true, clearL: true),
+        );
+        if (y.modPow(domain.q!, domain.p) == BigInt.one) {
+          expect(engine.computeSharedSecretBytes(peer), hasLength(256));
+        } else {
+          expect(
+            () => engine.computeSharedSecretBytes(peer),
+            throwsArgumentError,
+          );
+        }
+      }
+    });
+
+    test('deriveKey requires byte values in salt and info', () {
+      final local = DhPkcs3Engine.fromGroup(DhGroup.ffdhe2048)
+        ..generateKeyPair();
+      final peer = DhPkcs3Engine.fromGroup(
+        DhGroup.ffdhe2048,
+      ).generateKeyPair().publicKey;
+      const bytes = [0, 255];
+      final typed = Uint8List.fromList(bytes);
+      expect(
+        local.deriveKey(peer, salt: bytes, info: bytes),
+        local.deriveKey(peer, salt: typed, info: typed),
+      );
+      for (final n in [-1, 256]) {
+        final invalid = [0, n, 255];
+        for (final (name, salt, info) in [
+          ('salt', invalid, bytes),
+          ('info', bytes, invalid),
+        ]) {
+          local.computeSecretKey(peer.value);
+          expect(
+            () {
+              local.deriveKey(peer, salt: salt, info: info);
+            },
+            throwsA(
+              isA<ArgumentError>()
+                  .having((e) => e.name, 'parameter', name)
+                  .having((e) => e.invalidValue, 'input', isNull)
+                  .having(
+                    (e) => e.toString(),
+                    'message',
+                    isNot(contains('$n')),
+                  ),
+            ),
+          );
+          expect(local.secretKey, isNull);
+        }
+      }
+    });
+
+    test('deriveKey agrees on both parties', () {
+      DhPkcs3Engine engine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+      DhPkcs3Engine otherEngine = DhPkcs3Engine.fromGroup(DhGroup.g14);
+
+      DhKeyPair keyPair = engine.generateKeyPair();
+      DhKeyPair otherKeyPair = otherEngine.generateKeyPair();
+      Uint8List salt = Uint8List.fromList(utf8.encode('test salt'));
+
+      Uint8List key = engine.deriveKey(
+        otherKeyPair.publicKey,
+        salt: salt,
+        info: utf8.encode('test context'),
+      );
+      Uint8List otherKey = otherEngine.deriveKey(
+        keyPair.publicKey,
+        salt: salt,
+        info: utf8.encode('test context'),
+      );
+
+      expect(key, otherKey);
+      expect(key.length, 32);
     });
   });
 }

@@ -1,0 +1,18 @@
+# Distribute the package metadata, library, examples, tests and tools.
+/*
+!/CHANGELOG.md
+!/LICENSE
+!/README.md
+!/analysis_options.yaml
+!/pubspec.yaml
+!/lib/
+!/example/
+!/test/
+!/tool/
+
+*.log
+*.swp
+build/
+coverage/
+**/doc/api/
+/lib/generated_plugin_registrant.dart

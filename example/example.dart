@@ -1,27 +1,28 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:diffie_hellman/diffie_hellman.dart';
 
 void main() {
-  DhPkcs3Engine dhEngine = DhPkcs3Engine.fromGroup(DhGroup.g5);
-  DhPkcs3Engine otherDhEngine = DhPkcs3Engine.fromGroup(DhGroup.g5);
+  DhPkcs3Engine dhEngine = DhPkcs3Engine.fromGroup(DhGroup.ffdhe3072);
+  DhPkcs3Engine otherDhEngine = DhPkcs3Engine.fromGroup(DhGroup.ffdhe3072);
 
   DhKeyPair keyPair = dhEngine.generateKeyPair();
   DhKeyPair otherKeyPair = otherDhEngine.generateKeyPair();
 
-  print('Public key: ${keyPair.publicKey.value}');
-  print('Private key: ${keyPair.privateKey.value}');
-  print('Other public key: ${otherKeyPair.publicKey.value}');
-  print('Other private key: ${otherKeyPair.privateKey.value}');
-
-  print(
-    'Secret key: ${dhEngine.computeSecretKey(otherKeyPair.publicKey.value)}',
+  Uint8List salt = Uint8List.fromList(utf8.encode('example-session-salt'));
+  Uint8List key = dhEngine.deriveKey(
+    otherKeyPair.publicKey,
+    salt: salt,
+    info: utf8.encode('example context'),
   );
-  print(
-    'Other secret key: ${otherDhEngine.computeSecretKey(keyPair.publicKey.value)}',
+  Uint8List otherKey = otherDhEngine.deriveKey(
+    keyPair.publicKey,
+    salt: salt,
+    info: utf8.encode('example context'),
   );
 
-  print('Public key PEM: ${keyPair.publicKey.toPem()}');
-  print('Other public key PEM: ${otherKeyPair.publicKey.toPem()}');
-
-  print('Private key PEM: ${keyPair.privateKey.toPem()}');
-  print('Other private key PEM: ${otherKeyPair.privateKey.toPem()}');
+  print('Public key PEM:\n${keyPair.publicKey.toPem()}');
+  print('Other public key PEM:\n${otherKeyPair.publicKey.toPem()}');
+  print('Derived keys match: ${base64Encode(key) == base64Encode(otherKey)}');
 }

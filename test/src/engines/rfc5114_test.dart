@@ -117,13 +117,33 @@ void main() {
         if (group == 'g24') {
           // Independent HKDF-SHA256 results for the published shared value.
           for (final entry in hkdfDigests.entries) {
+            const salt = [1, 2, 3];
+            const forward = [4, 5, 6];
+            const reverse = [4, 5, 7];
             final key = alice.deriveKey(
               bob.publicKey!,
-              salt: [1, 2, 3],
-              info: [4, 5, 6],
+              salt: salt,
+              info: forward,
               length: entry.key,
             );
             expect(sha256.convert(key).toString(), entry.value);
+            final keys = alice.deriveDirectionalKeys(
+              bob.publicKey!,
+              salt: salt,
+              sendInfo: forward,
+              receiveInfo: reverse,
+              length: entry.key,
+            );
+            expect(keys.send, key);
+            expect(
+              keys.receive,
+              alice.deriveKey(
+                bob.publicKey!,
+                salt: salt,
+                info: reverse,
+                length: entry.key,
+              ),
+            );
           }
         }
       },

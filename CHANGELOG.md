@@ -1,3 +1,12 @@
+## 2.1.0
+
+### Added
+
+- `deriveDirectionalKeys()` returns separate sending and receiving keys in
+  `DhDirectionalKeys`. It checks the peer's public key and computes the shared
+  secret once. Each key matches a `deriveKey()` call with the same salt,
+  length and label for that direction.
+
 ## 2.0.0
 
 ### Upgrading from 1.x

@@ -19,8 +19,10 @@ import 'package:meta/meta.dart';
 /// [DhPkcs3Engine.fromKeyPair]. Authenticate the peer's public key in your
 /// protocol. This engine checks group membership but cannot verify identity.
 ///
-/// Use [deriveKey] for application key bytes. Dart's integer arithmetic
-/// provides no guarantee of constant-time execution or secure memory erasure.
+/// Use [deriveKey] for one application key or
+/// [DhDirectionalKeyDerivation.deriveDirectionalKeys] for a key per direction.
+/// Dart's integer arithmetic provides no guarantee of constant-time execution
+/// or secure memory erasure.
 class DhPkcs3Engine implements DhEngine {
   /// Validated group parameters and the local policy for generating keys.
   final DhParameter parameter;
@@ -156,6 +158,9 @@ class DhPkcs3Engine implements DhEngine {
   /// Both peers must agree on the session [salt] and context [info].
   /// Use distinct contexts for different key purposes. Each element must
   /// be a byte in 0..255. The default [length] is 32 bytes.
+  /// For separate sending and receiving keys, use
+  /// [DhDirectionalKeyDerivation.deriveDirectionalKeys] to compute the shared
+  /// secret only once.
   ///
   /// Throws [ArgumentError] for invalid bytes, a [length] outside 1..8160
   /// or an incompatible or invalid peer key. Throws [StateError] without
@@ -168,6 +173,14 @@ class DhPkcs3Engine implements DhEngine {
     int length = 32,
   }) {
     _secretKey = null;
+    _checkLength(length);
+    _checkBytes(salt, 'salt');
+    _checkBytes(info, 'info');
+    final sharedSecret = computeSharedSecretBytes(otherPublicKey);
+    return _expand(_extract(sharedSecret, salt), info, length);
+  }
+
+  static void _checkLength(int length) {
     if (length <= 0) {
       throw ArgumentError.value(length, 'length', 'Must be positive');
     }
@@ -178,12 +191,14 @@ class DhPkcs3Engine implements DhEngine {
         'Must be no greater than 8160 bytes for HKDF-SHA256',
       );
     }
+  }
 
-    _checkBytes(salt, 'salt');
-    _checkBytes(info, 'info');
-    final sharedSecret = computeSharedSecretBytes(otherPublicKey);
+  static Hmac _extract(Uint8List sharedSecret, List<int> salt) {
     final pseudoRandomKey = Hmac(sha256, salt).convert(sharedSecret).bytes;
-    final expand = Hmac(sha256, pseudoRandomKey);
+    return Hmac(sha256, pseudoRandomKey);
+  }
+
+  static Uint8List _expand(Hmac expand, List<int> info, int length) {
     final output = Uint8List(length);
     List<int> previousBlock = const [];
     int blockIndex = 1;
@@ -288,4 +303,73 @@ class DhPkcs3Engine implements DhEngine {
     parameter.g.modPow(privateValue, parameter.p),
     parameter: parameter,
   );
+}
+
+/// Sending and receiving keys for the local peer in one session.
+///
+/// Returned by [DhDirectionalKeyDerivation.deriveDirectionalKeys].
+/// Keep both keys private.
+final class DhDirectionalKeys {
+  /// The key for outgoing messages. It matches the other peer's [receive] key.
+  final Uint8List send;
+
+  /// The key for incoming messages. It matches the other peer's [send] key.
+  final Uint8List receive;
+
+  DhDirectionalKeys._({required this.send, required this.receive});
+
+  @override
+  String toString() => 'DhDirectionalKeys';
+}
+
+/// Adds [deriveDirectionalKeys] to [DhPkcs3Engine] for two-way communication.
+extension DhDirectionalKeyDerivation on DhPkcs3Engine {
+  /// Derives [length] bytes per direction with HKDF-SHA256.
+  ///
+  /// Authenticate [otherPublicKey] before calling. The engine validates the
+  /// public key and computes the shared secret once per call. It does not
+  /// store the shared secret for later calls.
+  ///
+  /// Both peers use the same session [salt] and [length] (default 32 bytes).
+  /// Choose two distinct, non-empty byte labels. Alice's [sendInfo] must
+  /// match Bob's [receiveInfo], and Alice's [receiveInfo] must match Bob's
+  /// [sendInfo]. Each byte in the salt and labels must be in 0..255.
+  ///
+  /// [DhDirectionalKeys.send] matches [DhPkcs3Engine.deriveKey] with [sendInfo]
+  /// as `info`. [DhDirectionalKeys.receive] matches the same call with
+  /// [receiveInfo] as `info`. Both use the supplied [salt] and [length].
+  ///
+  /// Throws [ArgumentError] for empty or identical labels, non-byte inputs,
+  /// a [length] outside 1..8160 per key, or an invalid or incompatible peer.
+  /// Throws [StateError] without a local key pair.
+  DhDirectionalKeys deriveDirectionalKeys(
+    DhPublicKey otherPublicKey, {
+    required List<int> salt,
+    required List<int> sendInfo,
+    required List<int> receiveInfo,
+    int length = 32,
+  }) {
+    final sharedSecret = computeSharedSecretBytes(otherPublicKey);
+    DhPkcs3Engine._checkLength(length);
+    DhPkcs3Engine._checkBytes(salt, 'salt');
+    final send = _label(sendInfo, 'sendInfo');
+    final receive = _label(receiveInfo, 'receiveInfo');
+    if (send.length == receive.length &&
+        send.indexed.every((entry) => entry.$2 == receive[entry.$1])) {
+      throw ArgumentError('Direction labels must differ', 'receiveInfo');
+    }
+
+    final expand = DhPkcs3Engine._extract(sharedSecret, salt);
+    return DhDirectionalKeys._(
+      send: DhPkcs3Engine._expand(expand, send, length),
+      receive: DhPkcs3Engine._expand(expand, receive, length),
+    );
+  }
+
+  static List<int> _label(List<int> info, String name) {
+    final label = List<int>.of(info, growable: false);
+    if (label.isEmpty) throw ArgumentError('Expected a non-empty label', name);
+    DhPkcs3Engine._checkBytes(label, name);
+    return label;
+  }
 }

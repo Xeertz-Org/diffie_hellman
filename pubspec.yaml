@@ -1,6 +1,6 @@
 name: diffie_hellman
 description: Classical finite-field Diffie-Hellman in pure Dart with 16 named groups, PKCS#3 and X9.42 key formats, and HKDF-SHA256 key derivation.
-version: 2.0.0
+version: 2.1.0
 repository: https://github.com/Xeertz-Org/diffie_hellman
 homepage: https://pub.dev/packages/diffie_hellman
 topics:

@@ -6,7 +6,21 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:diffie_hellman/src/groups/dh_groups.dart';
+import 'package:test/fake.dart';
 import 'package:test/test.dart';
+
+class _CountingEngine extends Fake implements DhPkcs3Engine {
+  final DhPkcs3Engine delegate;
+  int agreements = 0;
+
+  _CountingEngine(this.delegate);
+
+  @override
+  Uint8List computeSharedSecretBytes(DhPublicKey otherPublicKey) {
+    agreements++;
+    return delegate.computeSharedSecretBytes(otherPublicKey);
+  }
+}
 
 BigInt findSmallOrderElement(DhParameter parameter, int order) {
   for (BigInt base = BigInt.two; base < BigInt.from(100); base += BigInt.one) {
@@ -145,6 +159,116 @@ void main() {
 
     expect(engine.privateKey!.value.bitLength, DhGroup.ffdhe2048.parameter.l);
     expect(engine.parameter.q, (engine.parameter.p - BigInt.one) ~/ BigInt.two);
+  });
+
+  group('deriveDirectionalKeys', () {
+    const salt = [0, 255];
+    const forward = [1];
+    const reverse = [1, 0];
+    final alice = DhPkcs3Engine.fromGroup(DhGroup.ffdhe3072);
+    final bob = DhPkcs3Engine.fromGroup(DhGroup.ffdhe3072);
+
+    setUp(() {
+      alice.generateKeyPair();
+      bob.generateKeyPair();
+    });
+
+    test('each call makes one agreement and uses the current pair', () {
+      final local = _CountingEngine(alice);
+      final peer = bob.publicKey!;
+      for (int call = 1; call <= 2; call++) {
+        if (call == 2) alice.generateKeyPair();
+        final keys = local.deriveDirectionalKeys(
+          peer,
+          salt: salt,
+          sendInfo: forward,
+          receiveInfo: reverse,
+        );
+        expect(local.agreements, call);
+        expect(keys.send, alice.deriveKey(peer, salt: salt, info: forward));
+        expect(keys.receive, alice.deriveKey(peer, salt: salt, info: reverse));
+      }
+    });
+
+    test('swapping the labels on the other peer swaps the two keys', () {
+      alice.computeSecretKey(bob.publicKey!.value);
+      final a = alice.deriveDirectionalKeys(
+        bob.publicKey!,
+        salt: salt,
+        sendInfo: forward,
+        receiveInfo: reverse,
+      );
+      expect(alice.secretKey, isNull);
+      final b = bob.deriveDirectionalKeys(
+        alice.publicKey!,
+        salt: Uint8List.fromList(salt),
+        sendInfo: Uint8List.fromList(reverse),
+        receiveInfo: Uint8List.fromList(forward),
+      );
+      expect(a.send, hasLength(32));
+      expect(a.receive, hasLength(32));
+      expect(a.send, isNot(equals(a.receive)));
+      expect(a.send, b.receive);
+      expect(a.receive, b.send);
+      expect(a.toString(), 'DhDirectionalKeys');
+    });
+
+    test('rejects invalid labels, salt and lengths and clears old secrets', () {
+      final peer = bob.publicKey!;
+      for (final (name, s, send, receive, length) in [
+        ('sendInfo', salt, <int>[], reverse, 32),
+        ('receiveInfo', salt, forward, <int>[], 32),
+        ('receiveInfo', salt, forward, Uint8List.fromList(forward), 32),
+        for (final n in [-1, 256]) ...[
+          ('salt', [n], forward, reverse, 32),
+          ('sendInfo', salt, [n], reverse, 32),
+          ('receiveInfo', salt, forward, [n], 32),
+        ],
+        for (final length in [0, 8161])
+          ('length', salt, forward, reverse, length),
+      ]) {
+        alice.computeSecretKey(peer.value);
+        expect(
+          () => alice.deriveDirectionalKeys(
+            peer,
+            salt: s,
+            sendInfo: send,
+            receiveInfo: receive,
+            length: length,
+          ),
+          throwsA(
+            isA<ArgumentError>().having((e) => e.name, 'parameter', name),
+          ),
+        );
+        expect(alice.secretKey, isNull);
+      }
+    });
+
+    test('requires a local pair and validates the peer on every call', () {
+      final peer = bob.publicKey!;
+      void derive(DhPkcs3Engine local, DhPublicKey other) {
+        local.deriveDirectionalKeys(
+          other,
+          salt: salt,
+          sendInfo: forward,
+          receiveInfo: reverse,
+        );
+      }
+
+      final empty = DhPkcs3Engine.fromGroup(DhGroup.ffdhe3072);
+      expect(() => derive(empty, peer), throwsStateError);
+      derive(alice, peer);
+      final domain = peer.parameter;
+      for (final invalid in [
+        DhPublicKey(peer.value, parameter: DhGroup.ffdhe2048.parameter),
+        DhPublicKey(BigInt.one, parameter: domain),
+        DhPublicKey(domain.p - peer.value, parameter: domain),
+      ]) {
+        alice.computeSecretKey(peer.value);
+        expect(() => derive(alice, invalid), throwsArgumentError);
+        expect(alice.secretKey, isNull);
+      }
+    });
   });
 
   group('Test computeSecretKey', () {

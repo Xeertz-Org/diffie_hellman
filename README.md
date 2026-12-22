@@ -14,7 +14,7 @@ Requires Dart `>=3.9.0 <4.0.0`. Update `pubspec.yaml`, then run `dart pub get`.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^2.0.0
+  diffie_hellman: ^2.1.0
 ```
 
 ## Derive a shared key
@@ -47,6 +47,40 @@ authenticate it with a signature or certificate.
 The example uses a fixed `salt`. In your app, agree on a salt for each session.
 Use `info` to identify the protocol, key purpose and roles. Both sides need
 identical bytes (0–255), so use the same text encoding, such as UTF-8.
+
+### Separate keys for sending and receiving
+
+Use `deriveKey()` for a single key. If your protocol needs a key for each
+direction, `deriveDirectionalKeys()` computes the shared secret once per peer.
+The keys match two calls to `deriveKey()` with each direction's label as `info`.
+
+Choose two different, non-empty labels. The label for messages from Alice to
+Bob is Alice's `sendInfo` and Bob's `receiveInfo`. Both peers use the same
+`salt` and `length` (32 bytes per key by default).
+
+In `main()` above, keep the setup through `final salt` and replace the rest
+of the function body with this code.
+
+```dart
+final toBob = utf8.encode('chat/v1 alice to bob');
+final toAlice = utf8.encode('chat/v1 bob to alice');
+
+final aliceKeys = alice.deriveDirectionalKeys(
+  bob.publicKey!,
+  salt: salt,
+  sendInfo: toBob,
+  receiveInfo: toAlice,
+);
+final bobKeys = bob.deriveDirectionalKeys(
+  alice.publicKey!,
+  salt: salt,
+  sendInfo: toAlice,
+  receiveInfo: toBob,
+);
+
+print(base64Encode(aliceKeys.send) == base64Encode(bobKeys.receive)); // true
+print(base64Encode(bobKeys.send) == base64Encode(aliceKeys.receive)); // true
+```
 
 ## Upgrading from 1.x
 
@@ -107,6 +141,8 @@ key derivation unchanged. Coordinate any protocol changes separately.
 ## Shared secrets
 
 - `deriveKey()` derives a symmetric key with HKDF-SHA256.
+- [`deriveDirectionalKeys()`](#separate-keys-for-sending-and-receiving) derives
+  a sending key and a receiving key from the same shared secret.
 - `computeSharedSecretBytes()` returns the raw secret padded to the modulus width.
 - `computeSecretKey()` (deprecated) returns the raw integer. It's the only
   method that stores it in `secretKey`. The next agreement, derivation or

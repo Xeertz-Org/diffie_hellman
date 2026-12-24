@@ -94,10 +94,10 @@ through the main package's separate finite-field worker. Only include
 the files for the families your web app uses.
 
 For manual deployment, the matching GitHub release includes the same
-browser files as the Dart packages. Serve `runtime.mjs` and `crypto.wasm`
-together for X25519 and X448. Use `dh.mjs` alone for finite-field sessions.
-Check the files against `SHA256SUMS` before deployment and include the
-applicable licenses and notices. Serve the files from the app's origin.
+ECDH files as this package. Serve `runtime.mjs` and `crypto.wasm` together
+from the app's origin. Check them against `SHA256SUMS` before deployment
+and include both licenses and `NOTICE-ecdh.txt`. For finite-field sessions,
+obtain `dh.mjs` separately from the main package.
 
 The elliptic-curve worker runs
 OpenSSL 4.1.1 compiled to WebAssembly, whether the app itself is compiled
@@ -201,7 +201,7 @@ Treat both as failures and fix the installation before continuing.
 - For a restrictive Content Security Policy, allow local workers and fetches
   with `worker-src 'self'` and `connect-src 'self'`. The worker needs
   `script-src 'self' 'wasm-unsafe-eval'` for WebAssembly compilation.
-  Apply the relevant policy to the worker response as well as the page.
+  Serve one consistent policy on each response, including the worker.
 - Trust the worker as application code. It checks the decoded size and
   SHA-256 digest of the module before use. A compromised page or worker
   can defeat that check. Never accept file locations from a peer.
@@ -278,7 +278,7 @@ hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/libcrypto-4.1.1-r2/
+      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r1/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -561,12 +561,11 @@ dart test -p chrome -c dart2js,dart2wasm test/ecdh_session_test.dart test/web_as
 the pair and its manifest after a reviewed change. For an offline rebuild
 append `--openssl-archive=/path/to/openssl-4.1.1.tar.gz`. Keep the toolchain,
 worker dependencies and [notices](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/third_party/web/NOTICE.txt) in sync.
-The release procedure copies these exact files alongside the native
-libraries. Include the finite-field worker from the same checkout.
+The release procedure copies this exact pair alongside the native libraries.
 
 ### Prepare a binary release
 
-Binary tags follow `libcrypto-<OpenSSL version>-r<revision>`, independently
+Binary tags follow `libcrypto-ecdh-<OpenSSL version>-r<revision>`, independently
 of the Dart package version. Start with `r1` for each OpenSSL version. For a
 new build of the same version, increment `_revision` in
 `tool/prepare_release.dart`. Reuse the same release only when all distributed
@@ -583,7 +582,7 @@ verification steps apply. Always review the files from the chosen run.
 
 The workflow builds all twelve targets through the same hook as an application,
 checks their exports and runs the Linux and Windows tests. It also reproduces
-the two browser workers and the WebAssembly module from source. Download the
+the ECDH worker and the WebAssembly module from source. Download the
 `release-candidate` artifact into an empty `build/candidate` directory
 in this package. Record the run ID.
 
@@ -624,8 +623,8 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    Review the generated title, notes and checksums in the workflow summary.
    The notes summarize the build and link the official source release,
    build run, checksums and verification instructions. The write job uploads
-   the twelve native libraries, `dh.mjs`, `runtime.mjs`, `crypto.wasm`,
-   `SHA256SUMS`, both licenses and the two web notices. It leaves the
+   the twelve native libraries, `runtime.mjs`, `crypto.wasm`,
+   `SHA256SUMS`, both licenses and `NOTICE-ecdh.txt`. It leaves the
    proposal out of the release.
 4. From a clean checkout of the reviewed revision, run the following at
    the repository root with Bash, Dart, GitHub CLI (`gh`), `jq` and `shasum`.
@@ -635,8 +634,8 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
 
 ```sh
 (cd packages/diffie_hellman_native && dart pub get)
-bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r2
-bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r2
+bash .github/scripts/native-release.sh --check libcrypto-ecdh-4.1.1-r1
+bash .github/scripts/native-release.sh --publish libcrypto-ecdh-4.1.1-r1
 ```
 
 Publication checks every attachment again, verifies the GitHub release
@@ -648,7 +647,7 @@ only the verification. If it still fails, inspect the published release
 and run the read-only check.
 
 ```sh
-bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r2
+bash .github/scripts/native-release.sh --verify libcrypto-ecdh-4.1.1-r1
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new

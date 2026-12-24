@@ -34,7 +34,7 @@ Map<String, String> releaseNotes(String runId) {
 Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux, macOS and Windows.
 Each native binary exports only the functions `$libraryName` needs for X25519 and X448.
 
-For browsers, use `runtime.mjs` with `crypto.wasm` (OpenSSL WebAssembly) for X25519 and X448. The separate `dh.mjs` worker runs finite-field Diffie-Hellman in Dart.
+For browsers, deploy `runtime.mjs` and `crypto.wasm` together to run the same curves with OpenSSL WebAssembly.
 
 [Build]($build) · [Checksums]($checksums) · [Platforms]($package/README.md#use-local-binaries) · [Browser setup]($package/README.md#browser-setup) · [Verify a file](https://cli.github.com/manual/gh_release_verify-asset)
 
@@ -47,5 +47,9 @@ Verify manual downloads against `SHA256SUMS`. Redistribute the applicable licens
 **OpenSSL** is a registered trademark of the OpenSSL Software Foundation.
 This project is not affiliated with or endorsed by the **OpenSSL** Project.
 </details>''';
-  return {'name': 'libcrypto $opensslVersion · X25519 & X448', 'body': body};
+  final revision = releaseTag.split('-').last;
+  return {
+    'name': 'libcrypto $opensslVersion · X25519 & X448 · $revision',
+    'body': body,
+  };
 }

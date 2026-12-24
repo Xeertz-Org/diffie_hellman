@@ -3,7 +3,7 @@
 import 'native_target.dart';
 import 'verified_file.dart';
 
-const releaseTag = 'libcrypto-4.1.1-r2';
+const releaseTag = 'libcrypto-ecdh-4.1.1-r1';
 const prebuiltSourceDigest =
     'cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62';
 

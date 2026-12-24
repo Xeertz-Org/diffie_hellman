@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
@@ -27,7 +26,9 @@ void main() {
     expect(manifest['name'], libraryName);
     expect(
       releaseTag,
-      matches('^libcrypto-${RegExp.escape(opensslVersion)}-r[1-9][0-9]*\$'),
+      matches(
+        '^libcrypto-ecdh-${RegExp.escape(opensslVersion)}-r[1-9][0-9]*\$',
+      ),
     );
     expect(prebuiltSourceDigest, opensslDigest);
     expect(prebuiltFiles.keys, unorderedEquals(NativeTarget.values));
@@ -40,7 +41,10 @@ void main() {
     test('links the binary release to its source, build and verification', () {
       final notes = releaseNotes('123');
       const repo = 'https://github.com/Xeertz-Org/diffie_hellman';
-      expect(notes['name'], 'libcrypto $opensslVersion · X25519 & X448');
+      expect(
+        notes['name'],
+        'libcrypto $opensslVersion · X25519 & X448 · ${releaseTag.split('-').last}',
+      );
       final body = notes['body']!;
       final summary = body.split('\n\n').first;
       expect(summary, startsWith('Built `libcrypto`'));
@@ -49,7 +53,8 @@ void main() {
       expect(summary, contains('`$libraryName`'));
       expect(body, contains('WebAssembly'));
       expect(body, contains('README.md#browser-setup'));
-      for (final name in ['dh.mjs', ...webAssetHashes.keys]) {
+      expect(body, isNot(contains('`dh.mjs`')));
+      for (final name in webAssetHashes.keys) {
         expect(body, contains('`$name`'));
       }
       final text = body.replaceAll(']($repo/', '](');
@@ -158,23 +163,27 @@ void main() {
       expect(await sums.readAsString(), original);
     });
 
-    test('checks each browser file and notice against its package', () async {
+    test('ships only the verified ECDH files and their notices', () async {
       final dir = await outputs();
       await release.main([dir.path]);
       final sums = await File.fromUri(dir.uri.resolve('SHA256SUMS'))
           .readAsLines();
-      final main = await Isolate.resolvePackageUri(
-        Uri.parse('package:diffie_hellman/diffie_hellman.dart'),
-      );
-      Future<String> digest(Uri uri) async =>
-          sha256.convert(await File.fromUri(uri).readAsBytes()).toString();
-      const notice = 'third_party/web/NOTICE.txt';
+      final notice = await File('third_party/web/NOTICE.txt').readAsBytes();
       final expected = {
         ...webAssetHashes,
-        'dh.mjs': await digest(main!.resolve('assets/dh.mjs')),
-        'NOTICE-dh.txt': await digest(main.resolve('../$notice')),
-        'NOTICE-ecdh.txt': await digest(File(notice).absolute.uri),
+        'NOTICE-ecdh.txt': sha256.convert(notice).toString(),
       };
+      final files = {
+        for (final t in NativeTarget.values) t.filename,
+        ...expected.keys,
+        'LICENSE.txt',
+        'LICENSE-OpenSSL.txt',
+      };
+      expect(sums.map((line) => line.split('  ').last), unorderedEquals(files));
+      expect(
+        await dir.list().map((entry) => entry.uri.pathSegments.last).toList(),
+        unorderedEquals([...files, 'SHA256SUMS', 'prebuilt.g.dart.txt']),
+      );
       for (final MapEntry(key: name, value: hash) in expected.entries) {
         final file = File.fromUri(dir.uri.resolve(name));
         final bytes = await file.readAsBytes();

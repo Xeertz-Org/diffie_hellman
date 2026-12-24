@@ -87,10 +87,8 @@ jobs:
         with:
           sdk: ${{ env.DART_VERSION }}
           cache: false
-      - name: Reproduce both workers and the OpenSSL WebAssembly module
-        run: |
-          bash .github/scripts/dh-worker.sh --check
-          bash .github/scripts/verify-web.sh
+      - name: Reproduce the ECDH worker and OpenSSL WebAssembly module
+        run: bash .github/scripts/verify-web.sh
 
   assemble:
     needs: [build, web]

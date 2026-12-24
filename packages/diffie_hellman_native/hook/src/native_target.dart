@@ -49,7 +49,8 @@ enum NativeTarget {
     return '${os.name}$simulator-${arch.name}';
   }
 
-  String get filename => os.dylibFileName('$libraryName-$id');
+  // Only release downloads use libcrypto. Bundled libraries keep the package name.
+  String get filename => os.dylibFileName('crypto-$id');
 
   static const androidApi = 21;
   // The Apple Silicon simulator cannot target a runtime before iOS 14.

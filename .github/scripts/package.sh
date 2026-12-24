@@ -20,9 +20,8 @@ if [[ -z $suffix ]]; then
   changes=$(git status --porcelain --untracked-files=all)
   [[ -z $changes ]] || { echo 'Release requires a clean checkout.' >&2; exit 1; }
   if [[ $package != . ]]; then
-    version=$(awk '$1 == "version:" {print $2}' "$package/pubspec.yaml")
     (cd "$package" && dart pub get)
-    bash .github/scripts/native-release.sh --verify-pub "$1-v$version"
+    bash .github/scripts/native-release.sh --verify-pub
   fi
 fi
 

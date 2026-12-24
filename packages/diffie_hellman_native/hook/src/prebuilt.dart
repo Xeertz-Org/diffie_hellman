@@ -10,9 +10,10 @@ import 'native_target.dart';
 import 'openssl_source.dart';
 import 'prebuilt.g.dart';
 
+const releaseRepository = 'Xeertz-Org/diffie_hellman';
 final releaseDirectory = Uri.https(
   'github.com',
-  '/Xeertz-Org/diffie_hellman/releases/download/$releaseTag/',
+  '/$releaseRepository/releases/download/$releaseTag/',
 );
 
 Future<void> bundlePrebuilt(

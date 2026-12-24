@@ -13,13 +13,18 @@ import '../hook/src/openssl_target.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
+import '../tool/release_notes.dart';
 import 'fixtures/native_host.dart';
 
 void main() {
-  test('the release pins cover this package, source and all targets', () async {
+  test('the release pins cover the OpenSSL source and all targets', () async {
     final manifest =
         loadYaml(await File('pubspec.yaml').readAsString()) as YamlMap;
-    expect(releaseTag, "${manifest['name']}-v${manifest['version']}");
+    expect(manifest['name'], libraryName);
+    expect(
+      releaseTag,
+      matches('^libcrypto-${RegExp.escape(opensslVersion)}-r[1-9][0-9]*\$'),
+    );
     expect(prebuiltSourceDigest, opensslDigest);
     expect(prebuiltFiles.keys, unorderedEquals(NativeTarget.values));
     final digests = {for (final pin in prebuiltFiles.values) pin.digest};
@@ -28,6 +33,62 @@ void main() {
   });
 
   group('release preparation', () {
+    test('links the binary release to its source, build and verification', () {
+      final notes = releaseNotes('123');
+      const repo = 'https://github.com/Xeertz-Org/diffie_hellman';
+      expect(notes['name'], 'libcrypto $opensslVersion · X25519 & X448');
+      final body = notes['body']!;
+      expect(
+        body,
+        contains('[Xeertz-Org]($repo) built these binaries for `$libraryName`'),
+      );
+      expect(body, contains('official **OpenSSL** $opensslVersion sources'));
+      expect(body, contains('selected `libcrypto` functions'));
+      expect(
+        body,
+        contains(
+          'https://github.com/openssl/openssl/releases/tag/$opensslRelease',
+        ),
+      );
+      expect(body, contains('($repo/actions/runs/123)'));
+      expect(
+        body,
+        contains('($repo/releases/download/$releaseTag/SHA256SUMS)'),
+      );
+      expect(
+        body,
+        contains(
+          '$repo/blob/$releaseTag/packages/$libraryName/README.md#use-local-binaries',
+        ),
+      );
+      expect(
+        body,
+        contains('https://cli.github.com/manual/gh_release_verify-asset'),
+      );
+      expect(body, contains('not affiliated with or endorsed'));
+      for (final invalid in ['', '0', '-1', '123\nother=456', '1/2']) {
+        expect(() => releaseNotes(invalid), throwsArgumentError);
+      }
+    });
+
+    test('uses platform-specific libcrypto names for all downloads', () {
+      expect(
+        {for (final t in NativeTarget.values) t: t.filename},
+        {
+          NativeTarget.androidArm: 'libcrypto-android-arm.so',
+          NativeTarget.androidArm64: 'libcrypto-android-arm64.so',
+          NativeTarget.androidX64: 'libcrypto-android-x64.so',
+          NativeTarget.iosArm64: 'libcrypto-ios-arm64.dylib',
+          NativeTarget.iosSimulatorArm64: 'libcrypto-ios-simulator-arm64.dylib',
+          NativeTarget.iosSimulatorX64: 'libcrypto-ios-simulator-x64.dylib',
+          NativeTarget.linuxArm64: 'libcrypto-linux-arm64.so',
+          NativeTarget.linuxX64: 'libcrypto-linux-x64.so',
+          NativeTarget.macosArm64: 'libcrypto-macos-arm64.dylib',
+          NativeTarget.macosX64: 'libcrypto-macos-x64.dylib',
+        },
+      );
+    });
+
     Future<Directory> outputs() async {
       final dir = await _temporary();
       for (final target in NativeTarget.values) {
@@ -281,11 +342,11 @@ void main() {
     macOS: MacOSCodeConfig(deploymentVersion: AppleVersion(13)),
   );
 
-  test('defaults to downloads only for compatible builds', () {
+  test('builds from source until the verified release is available', () {
     final defines = _input(mac).userDefines;
     expect(
       BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
-      Distribution.fetch,
+      Distribution.source,
     );
     expect(
       BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
@@ -391,7 +452,7 @@ void main() {
       );
       final directory = await _temporary();
       final library = File.fromUri(
-        directory.uri.resolve('libdiffie_hellman_native-android-arm64.so'),
+        directory.uri.resolve('libcrypto-android-arm64.so'),
       );
       await library.writeAsBytes([1, 2, 3]);
       for (final path in [directory.path, library.path]) {

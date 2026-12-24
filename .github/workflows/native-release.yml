@@ -28,6 +28,7 @@ jobs:
     outputs:
       tag: ${{ steps.check.outputs.tag }}
       manifest: ${{ steps.check.outputs.manifest }}
+      metadata: ${{ steps.check.outputs.metadata }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,10 +70,13 @@ jobs:
           cmp "$dir/prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
           tag=$(dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --check "$dir")
           dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-local "$dir"
+          metadata=$(dart --packages=.dart_tool/package_config.json tool/release_notes.dart "$CANDIDATE")
+          printf 'metadata=%s\n' "$metadata" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           manifest=$(sha256sum "$dir/SHA256SUMS" | cut -d' ' -f1)
           echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
-          cat "$dir/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"## " + .name + "\n\n" + .body + "\n"' <<< "$metadata" >> "$GITHUB_STEP_SUMMARY"
+          sed 's/^/    /' "$dir/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
 
   draft:
     needs: verify
@@ -96,6 +100,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
           MANIFEST: ${{ needs.verify.outputs.manifest }}
+          TITLE: ${{ fromJSON(needs.verify.outputs.metadata).name }}
+          NOTES: ${{ fromJSON(needs.verify.outputs.metadata).body }}
         run: |
           printf '%s  SHA256SUMS\n' "$MANIFEST" | sha256sum --strict --check
           sha256sum --strict --check SHA256SUMS
@@ -105,5 +111,4 @@ jobs:
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
             jq -e 'all(.[][]; .tag_name != env.TAG)'
           gh release create "$TAG" SHA256SUMS "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --draft --target "$GITHUB_SHA" --title "$TAG" --latest=false \
-            --notes "Native binaries from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE"
+            --draft --target "$GITHUB_SHA" --title "$TITLE" --latest=false --notes "$NOTES"

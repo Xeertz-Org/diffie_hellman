@@ -15,6 +15,15 @@ final class OpenSslTarget {
     final os = target.os;
     final arch = target.arch;
     final name = target.configureName;
+    if (os == OS.windows) {
+      if (!Platform.isWindows ||
+          Platform.environment['VSCMD_ARG_TGT_ARCH'] != arch.name) {
+        throw UnsupportedError(
+          'Build Windows/$arch in the matching Visual Studio Developer Command Prompt.',
+        );
+      }
+      return OpenSslTarget._([name, '-Gy', '-Gw']);
+    }
     if (os == OS.macOS) {
       final version = _version(code.macOS.deploymentVersion);
       // Flutter can put Xcode's compiler on PATH without setting SDKROOT.

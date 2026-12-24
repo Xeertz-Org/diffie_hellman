@@ -26,7 +26,9 @@ enum NativeTarget {
   linuxArm64(OS.linux, Architecture.arm64, 'linux-aarch64'),
   linuxX64(OS.linux, Architecture.x64, 'linux-x86_64'),
   macosArm64(OS.macOS, Architecture.arm64, 'darwin64-arm64'),
-  macosX64(OS.macOS, Architecture.x64, 'darwin64-x86_64');
+  macosX64(OS.macOS, Architecture.x64, 'darwin64-x86_64'),
+  windowsArm64(OS.windows, Architecture.arm64, 'VC-WIN64-CLANGASM-ARM'),
+  windowsX64(OS.windows, Architecture.x64, 'VC-WIN64A');
 
   const NativeTarget(this.os, this.arch, this.configureName, [this.sdk]);
 
@@ -50,7 +52,8 @@ enum NativeTarget {
   }
 
   // Only release downloads use libcrypto. Bundled libraries keep the package name.
-  String get filename => os.dylibFileName('crypto-$id');
+  String get filename =>
+      os == OS.windows ? 'libcrypto-$id.dll' : os.dylibFileName('crypto-$id');
 
   static const androidApi = 21;
   // The Apple Silicon simulator cannot target a runtime before iOS 14.

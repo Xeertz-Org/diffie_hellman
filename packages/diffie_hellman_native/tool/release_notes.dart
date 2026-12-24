@@ -31,7 +31,7 @@ Map<String, String> releaseNotes(String runId) {
   final build = '$project/actions/runs/$runId';
   final body =
       '''
-Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux and macOS.
+Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux, macOS and Windows.
 Each binary exports only the functions `$libraryName` needs for X25519 and X448.
 
 [Build]($build) · [Checksums]($checksums) · [Platforms]($package/README.md#use-local-binaries) · [Verify a file](https://cli.github.com/manual/gh_release_verify-asset)

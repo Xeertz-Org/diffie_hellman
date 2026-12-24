@@ -34,7 +34,10 @@ const _options = [
   'no-sm2',
 ];
 
-final _jobs = min(Platform.numberOfProcessors, 8);
+final _make = Platform.isWindows ? 'nmake.exe' : 'make';
+final _makeOptions = Platform.isWindows
+    ? ['/nologo', '/s']
+    : ['-s', '-j${min(Platform.numberOfProcessors, 8)}'];
 
 /// Use the host defaults when generating Dart bindings. Cross-builds provide
 /// an explicit OpenSSL target and environment.
@@ -52,8 +55,8 @@ Future<Directory> prepareOpenSsl(
     target?.environment,
   );
   await _run(
-    'make',
-    ['-s', '-j$_jobs', 'build_generated'],
+    _make,
+    [..._makeOptions, 'build_generated'],
     source,
     target?.environment,
   );
@@ -75,24 +78,44 @@ Future<File> buildCrypto(
     target.environment,
     Platform.environment['PATH'],
     Platform.operatingSystemVersion,
+    if (Platform.isWindows) ...[
+      Platform.environment['VCToolsVersion'],
+      Platform.environment['WindowsSDKVersion'],
+    ],
   ]);
   final fingerprint = sha256.convert(utf8.encode(inputs));
-  final library = File.fromUri(cache.uri.resolve('libcrypto-$fingerprint.a'));
+  final extension = Platform.isWindows ? 'lib' : 'a';
+  final library = File.fromUri(
+    cache.uri.resolve('libcrypto-$fingerprint.$extension'),
+  );
   // Always validate an explicit input. A cached binary needs no download.
   final cached = await library.exists();
   if (cached && localArchive == null) return library;
   final archive = await opensslSource(cache, localArchive: localArchive);
   if (cached) return library;
-  final temporary = await cache.createTemp('build-');
+  // Keep the deep OpenSSL source tree out of Windows' nested hook directories.
+  final temporary = await (Platform.isWindows ? Directory.systemTemp : cache)
+      .createTemp('build-');
   try {
     final source = await prepareOpenSsl(archive, temporary, target: target);
     await _run(
-      'make',
-      ['-s', '-j$_jobs', 'libcrypto.a'],
+      _make,
+      [..._makeOptions, 'libcrypto.$extension'],
       source,
       target.environment,
     );
-    final result = File.fromUri(source.uri.resolve('libcrypto.a'));
+    final result = File.fromUri(source.uri.resolve('libcrypto.$extension'));
+    if (Platform.isWindows) {
+      final staging = await cache.createTemp('incoming-');
+      try {
+        final copy = await result.copy(
+          staging.uri.resolve('crypto.lib').toFilePath(),
+        );
+        return await copy.rename(library.path);
+      } finally {
+        await staging.delete(recursive: true);
+      }
+    }
     return await result.rename(library.path);
   } finally {
     await temporary.delete(recursive: true);

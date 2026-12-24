@@ -33,6 +33,18 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
   final cache = Directory.fromUri(input.outputDirectoryShared);
   final library = await buildCrypto(target, cache, localArchive: local);
   final directory = Directory.fromUri(input.outputDirectory);
+  if (code.targetOS == OS.windows) {
+    final dll = await _linkWindows(directory, library, platform.arch);
+    output.assets.code.add(
+      CodeAsset(
+        package: input.packageName,
+        name: assetName,
+        linkMode: DynamicLoadingBundled(),
+        file: dll,
+      ),
+    );
+    return;
+  }
   final apple = code.targetOS == OS.macOS || code.targetOS == OS.iOS;
   final flags = await _linkerFlags(directory, apple: apple);
   await CBuilder.library(
@@ -102,4 +114,39 @@ Future<List<String>> _linkerFlags(
     '--version-script=${file.path}',
     '-Wl,--gc-sections,-Bsymbolic,-z,defs,-z,relro,-z,now,-z,noexecstack,-s',
   ];
+}
+
+// Export the same aliases as the Unix linkers without exposing libcrypto's API.
+Future<Uri> _linkWindows(
+  Directory directory,
+  File library,
+  Architecture arch,
+) async {
+  final dll = directory.uri.resolve(OS.windows.dylibFileName(libraryName));
+  final result = await Process.run('link.exe', [
+    '/NOLOGO',
+    '/DLL',
+    '/MACHINE:${arch.name}',
+    '/OUT:${dll.toFilePath()}',
+    '/NOIMPLIB',
+    '/OPT:REF,ICF',
+    '/Brepro',
+    for (final entry in recordUseMapping.entries)
+      '/EXPORT:${entry.value}=${entry.key}',
+    library.path,
+    'libcmt.lib',
+    'kernel32.lib',
+    'advapi32.lib',
+    'crypt32.lib',
+    'ws2_32.lib',
+    'gdi32.lib',
+    'user32.lib',
+    'bcrypt.lib',
+  ], workingDirectory: directory.path);
+  if (result.exitCode != 0) {
+    throw StateError(
+      'Failed to link ${library.path}: ${result.stdout}\n${result.stderr}',
+    );
+  }
+  return dll;
 }

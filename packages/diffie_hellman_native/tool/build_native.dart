@@ -101,6 +101,21 @@ Future<void> _verify(
 }
 
 Future<void> _checkExports(NativeTarget target, Uri file) async {
+  if (target.os == OS.windows) {
+    final result = await Process.run('dumpbin.exe', [
+      '/nologo',
+      '/exports',
+      file.toFilePath(),
+    ]);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+    final rows = RegExp(
+      r'^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)',
+      multiLine: true,
+    );
+    final exports = rows.allMatches(result.stdout as String).map((m) => m[1]!);
+    _checkNames(target, exports, recordUseMapping.values);
+    return;
+  }
   final apple = target.os == OS.macOS || target.os == OS.iOS;
   final nm = target.os == OS.android
       ? _androidCompiler().compiler.resolve('llvm-nm').toFilePath()
@@ -114,6 +129,14 @@ Future<void> _checkExports(NativeTarget target, Uri file) async {
   final expected = {
     for (final name in recordUseMapping.values) apple ? '_$name' : name,
   };
+  _checkNames(target, names, expected);
+}
+
+void _checkNames(
+  NativeTarget target,
+  Iterable<String> names,
+  Iterable<String> expected,
+) {
   if (names.length != expected.length || !names.toSet().containsAll(expected)) {
     throw StateError('Unexpected symbols for ${target.id}: $names');
   }

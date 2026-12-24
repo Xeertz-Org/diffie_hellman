@@ -1,0 +1,89 @@
+# Development and releases
+
+Use this file for the release process. The machine-readable rules live in
+[policy.json](.github/release/policy.json). Update the checks and tests with any policy change.
+Only the maintainer named there may integrate changes on either protected branch.
+Get explicit authorization before committing or pushing. Never rewrite a release ref.
+
+## Development
+
+Branch from `dev`. Open a pull request to `dev` and use **Squash and merge**.
+Keep the proposed English title as the squash subject. Use the same convention
+for individual commits. Use Summary, Changes, Test plan and Refs in the proposal.
+
+Write `type(scope): imperative subject` or `type(scope)!: imperative subject`.
+Use a lowercase scope and start the subject with a lowercase verb. No final
+period. Limit the title to 72 characters before GitHub appends the pull request
+number. Explain incompatible changes and migration steps in the description.
+
+| Change | Example | Impact |
+| --- | --- | --- |
+| Incompatible change, any type with `!` | `feat(keys)!: require explicit encoding` | Major |
+| New capability | `feat(session): support another key format` | Minor |
+| Correction, performance, refactoring, build or rollback | `fix(keys): reject inconsistent input` | Patch |
+| Documentation, tests, automation, formatting or maintenance | `ci(checks): verify package files` | None |
+
+Use `fix`, `perf`, `refactor`, `build` or `revert` for the patch row and
+`docs`, `test`, `ci`, `style` or `chore` for the last row. Changes under
+library, hook, worker and executable paths or to package manifests require
+a release type. Check the actual effect of the change, including behavior,
+defaults and supported platforms. Automated interface comparison can detect
+many incompatible signatures and additions. It cannot infer every behavior change.
+
+The highest impact per changed package wins. For versions before 1.0,
+compatible changes increment the patch and incompatible changes increment
+the minor. Leave package versions, changelogs and release state to automation.
+OpenSSL binary releases have an independent version and verification process.
+
+## Checks
+
+Run `python3 -m unittest discover -s .github/release -v` and
+`actionlint .github/workflows/*.yml` when changing automation. In each
+package run `dart pub get`, `dart analyze --fatal-infos` and `dart test`.
+The required check also covers minimum Dart versions, browser builds,
+examples, documentation, reproducible workers and package previews.
+
+## Release
+
+1. Each update to `dev` refreshes an isolated draft based on the last
+   `master` revision. Review the diff, changelogs and package versions.
+   With organization restrictions on automated proposals, run
+   `python3 .github/release/prepare.py open` as the maintainer from an
+   authenticated checkout after **Prepare release proposal** succeeds.
+   This opens the prepared proposal or the requested metadata sync.
+2. **Ready for review** freezes the candidate and starts the desktop,
+   browser, mobile and binary release checks. Later work stays on `dev`.
+   A draft has only **Draft checks**. Only a tested ready revision gets
+   **Required PR checks**. To revise it, convert back to draft, run
+   **Prepare release proposal** on `master` and review again.
+3. Use **Create a merge commit** into `master` to preserve the development
+   history. This maintainer action authorizes publication. The release
+   workflow verifies both parents and the merged tree, creates a protected
+   tag per changed package, then dispatches the package workflow on that
+   tag. The main package goes first. A maintenance release creates no tags.
+4. Review the version synchronization from `master` to `dev` and squash it.
+   If dependencies conflict, use `sync/<first 12 characters of master>`
+   based on `dev`. Bring over the exact state and changelogs and only the
+   version lines from the released manifests. The checks reject other edits.
+
+## Administration and recovery
+
+For automatic proposal creation, install a repository-scoped GitHub App
+with contents and pull requests write permissions. Restrict its identity
+trust to this repository's protected release preparation workflow. Set the
+repository variable `RELEASE_APP_CLIENT_ID`. Keep credentials out of Git.
+
+Configure automated publishing in each pub.dev package's Admin tab.
+Allow workflow dispatch for this repository on the corresponding tag pattern,
+`pub-diffie_hellman-v{{version}}` or `pub-diffie_hellman_native-v{{version}}`.
+Restrict the GitHub `pub-dev` environment to those tag families.
+The first native publication requires the maintainer to download the
+verified GitHub Release archive and run
+`dart pub publish --from-archive=diffie_hellman_native.tar.gz` once.
+Enable automated publishing for subsequent versions after that step.
+
+For a preview run **Check or publish a Dart package** with publishing off.
+After a failure, inspect the existing run first. Retry **Release approved
+Dart packages** on the original `master` run. Retries check tag ownership,
+archive contents and existing publication. Stop on any mismatch.
+Never replace a published tag, version or release asset.

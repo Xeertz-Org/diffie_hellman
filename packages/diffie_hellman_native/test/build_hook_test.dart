@@ -38,12 +38,15 @@ void main() {
       const repo = 'https://github.com/Xeertz-Org/diffie_hellman';
       expect(notes['name'], 'libcrypto $opensslVersion · X25519 & X448');
       final body = notes['body']!;
-      expect(
-        body,
-        contains('[Xeertz-Org]($repo) built these binaries for `$libraryName`'),
-      );
+      final summary = body.split('\n\n').first;
+      expect(summary, startsWith('Built `libcrypto`'));
+      expect(summary, contains('Android, iOS, Linux and macOS'));
+      expect(summary, contains('X25519 and X448'));
+      expect(summary, contains('`$libraryName`'));
+      final text = body.replaceAll(']($repo/', '](');
+      expect(text.toLowerCase(), isNot(contains('xeertz-org')));
       expect(body, contains('official **OpenSSL** $opensslVersion sources'));
-      expect(body, contains('selected `libcrypto` functions'));
+      expect(summary, contains('exports only the functions'));
       expect(
         body,
         contains(

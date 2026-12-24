@@ -433,7 +433,7 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    review a new candidate.
 3. Run `Prepare native release` from the default branch with that ID.
    Review the generated title, notes and checksums in the workflow summary.
-   The notes identify the builder and link the official source release,
+   The notes summarize the build and link the official source release,
    build run, checksums and verification instructions. The write job uploads
    the ten individual libraries, `SHA256SUMS` and both licenses. It leaves
    the proposal out of the release.

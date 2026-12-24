@@ -24,7 +24,6 @@ Map<String, String> releaseNotes(String runId) {
   if (!RegExp(r'^[1-9][0-9]*$').hasMatch(runId)) {
     throw ArgumentError.value(runId, 'runId', 'Expected a build run ID.');
   }
-  final publisher = releaseRepository.split('/').first;
   const project = 'https://github.com/$releaseRepository';
   const source = '$opensslReleases/tag/$opensslRelease';
   const package = '$project/blob/$releaseTag/packages/$libraryName';
@@ -32,14 +31,19 @@ Map<String, String> releaseNotes(String runId) {
   final build = '$project/actions/runs/$runId';
   final body =
       '''
-[$publisher]($project) built these binaries for `$libraryName` from the [official **OpenSSL** $opensslVersion sources]($source).
-They export selected `libcrypto` functions under package-specific names and cannot replace a system `libcrypto`.
-
-The Dart build hook checks each binary’s size and SHA-256 digest. Include both licenses when redistributing the binaries.
+Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux and macOS.
+Each binary exports only the functions `$libraryName` needs for X25519 and X448.
 
 [Build]($build) · [Checksums]($checksums) · [Platforms]($package/README.md#use-local-binaries) · [Verify a file](https://cli.github.com/manual/gh_release_verify-asset)
 
+<details>
+<summary>Verification and licenses</summary>
+
+The Dart build hook checks each binary’s size and SHA-256 digest.
+These builds use package-specific symbols. Include both licenses when redistributing the binaries.
+
 **OpenSSL** is a registered trademark of the OpenSSL Software Foundation.
-This project is not affiliated with or endorsed by the **OpenSSL** Project.''';
+This project is not affiliated with or endorsed by the **OpenSSL** Project.
+</details>''';
   return {'name': 'libcrypto $opensslVersion · X25519 & X448', 'body': body};
 }

@@ -9,43 +9,43 @@ const prebuiltSourceDigest =
 
 const prebuiltFiles = <NativeTarget, VerifiedFile>{
   NativeTarget.androidArm: VerifiedFile(
-    1938120,
-    '59a2a5d36221648c26959fff730ec919f48090465e83cd4023348898558afb5d',
+    1937932,
+    '0067f1dad06e2af1805c444807f046f1602eea16fc4571f7c8cf9c97c1e111c0',
   ),
   NativeTarget.androidArm64: VerifiedFile(
-    2618688,
-    '47d24f468f9f2980e075549416cf55b9bc5a23107fcbb3e53146416909965186',
+    2618496,
+    '0585fa9b15d7c27e7d0497a538cc95bf50c5f2f466061f3c1903a5839f674fd5',
   ),
   NativeTarget.androidX64: VerifiedFile(
     3469536,
-    '6c68de9c8230c6f79198b84714eb7401e13669f41015b1022381bf15d4e80d40',
+    'd498750754f6af9beb80f5b9a0dca42b98107eaab522d07748369ecf8bb1a932',
   ),
   NativeTarget.iosArm64: VerifiedFile(
     2074856,
-    '5fc787d04e94877d276ec08af723cb9f97f6869cc1a8ce95065c683e6debd804',
+    '5925ad4d44c04fa24778b708ac9ca4712f5d300ec0adce3bd8866fc4fdcbcd74',
   ),
   NativeTarget.iosSimulatorArm64: VerifiedFile(
     2107728,
-    '4420dab1c33c078c84608e5a86e3258a034db3c5408bce46a8c074c3a371720d',
+    '4f0f2c63c49e6e1e66a5613d1e943634be0c172b3e9a3b03ef6bde1afec0c8e3',
   ),
   NativeTarget.iosSimulatorX64: VerifiedFile(
-    3009896,
-    'cafd05336207d395ae534f13fc3eb374f1f0e89fe926f7f8bb1800a37bf1cadc',
+    3009920,
+    '32502a9b42d7b2d9f512d25003e747b77c510d9e9dbdf561d64ea63e710d7106',
   ),
   NativeTarget.linuxArm64: VerifiedFile(
-    2624368,
-    '8cdec3f190763b9c8b0f992c955e60f794e344bcf57bb1452d714f9b6e26c024',
+    2579264,
+    'a1354c986caa9ec87caa956fd021d5690aef694bf12592340de47e90f786efc6',
   ),
   NativeTarget.linuxX64: VerifiedFile(
-    3509208,
-    'e4fd6ae1a9b33171d63377b1b4e8f20bafc1ef742959dd2ca88797769d55e9dc',
+    3509168,
+    'b185befc375b647183e72489bf19fcd2bc46dcbbd158b870c053bbf6ba5e0542',
   ),
   NativeTarget.macosArm64: VerifiedFile(
     2107792,
-    'fabe32cbf7a9aef2fac59803564c2bb2961a82abcebfd9a9ebdda001440db569',
+    'c7180c05df52b2ef03e105b3c974c38fb433f5779fc8a8a440a14f4ebd4d754d',
   ),
   NativeTarget.macosX64: VerifiedFile(
     3026464,
-    'd588d30b4b778482f781b6d0be7b794438ab7b25f40a407dec6c0755516c9517',
+    '3cf98e82c175d8bd31a4a943272f910a666914215e05f83c51786903111662ae',
   ),
 };

@@ -1,6 +1,12 @@
 name: Native release candidates
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      intel:
+        description: Build Apple targets on Intel Macs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,7 +35,8 @@ jobs:
           - {target: linux-x64, runner: ubuntu-22.04}
           - {target: macos-arm64, runner: macos-26}
           - {target: macos-x64, runner: macos-26}
-    runs-on: ${{ matrix.runner }}
+    name: build (${{ matrix.target }})
+    runs-on: ${{ inputs.intel && matrix.runner == 'macos-26' && 'macos-26-intel' || matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

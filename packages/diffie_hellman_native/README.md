@@ -93,7 +93,7 @@ the matching client. The shared session API also supports `DhSession`
 through the main package's separate finite-field worker. Only include
 the files for the families your web app uses.
 
-For manual deployment, the matching GitHub release includes the same
+For manual deployment, the [GitHub release][binaries] includes the same
 ECDH files as this package. Serve `runtime.mjs` and `crypto.wasm` together
 from the app's origin. Check them against `SHA256SUMS` before deployment
 and include both licenses and `NOTICE-ecdh.txt`. For finite-field sessions,
@@ -222,18 +222,20 @@ There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` (default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 
-This release candidate defaults to `source` until the new binaries are
-published and verified. To try the candidate, select `local` with matching
-files or `fetch` with an HTTPS mirror. Flutter still needs the tools for
-building and signing the app.
+With no explicit mode, the hook downloads a verified binary for compatible
+targets. It compiles from source if you supply `openssl_archive`, enable a
+compiler sanitizer or target an Android or Apple version below the minimum
+in the table. Flutter still needs the tools for building and signing the app.
+
+[binaries]: https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r1
 
 #### Use local binaries
 
-Download the release files into a directory. The hook selects one file
+Download the [release files][binaries] into a directory. The hook selects one file
 per target. For a single target, `local_path` can also point to the file
 itself. Paths are relative to the application or workspace pubspec.
 

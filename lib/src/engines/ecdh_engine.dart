@@ -1,13 +1,20 @@
 import 'dart:typed_data';
 
+import 'package:diffie_hellman/src/engines/ecdh_inputs.dart';
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
 import 'package:diffie_hellman/src/keys/ecdh_encrypted_private_key.dart';
 import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
+import 'package:diffie_hellman/src/keys/directional_keys.dart';
 import 'package:diffie_hellman/src/native/unsupported_key.dart'
+    if (dart.library.js_interop) 'package:diffie_hellman/src/web/openssl_key.dart'
     if (dart.library.ffi) 'package:diffie_hellman/src/native/openssl_key.dart';
 import 'package:diffie_hellman/src/utils/bytes.dart';
 
 /// One local key pair for elliptic-curve Diffie-Hellman.
+///
+/// Operations run synchronously in the calling isolate. Prefer this engine
+/// for direct native calls when the caller already owns the execution context.
+/// Use `EcdhSession` for browsers or background work, including backups.
 ///
 /// Add `diffie_hellman_native` to the application to enable key agreement.
 /// All constructors throw [UnsupportedError] if the selected curve is
@@ -117,12 +124,12 @@ sealed class EcdhEngine {
     List<int> info = const [],
     int length = 32,
   }) {
-    _checkAgreement(otherPublicKey, length);
+    checkAgreement(curve, otherPublicKey, length, disposed: isDisposed);
     return _key
         .derive(
           otherPublicKey,
           salt: checkedBytes(salt, 'salt'),
-          info: _info(info, 'info'),
+          info: checkedInfo(curve, info),
           length: length,
         )
         .first;
@@ -143,12 +150,12 @@ sealed class EcdhEngine {
     required List<int> receiveInfo,
     int length = 32,
   }) {
-    _checkAgreement(otherPublicKey, length);
-    final send = _info(sendInfo, 'sendInfo', direction: true);
-    final receive = _info(receiveInfo, 'receiveInfo', direction: true);
-    if (compareBytes(send, receive) == 0) {
-      throw ArgumentError('Direction labels must differ', 'receiveInfo');
-    }
+    checkAgreement(curve, otherPublicKey, length, disposed: isDisposed);
+    final (send, receive) = checkedDirections(
+      sendInfo,
+      receiveInfo,
+      maxLength: curve.maxInfoLength,
+    );
     final keys = _key.derive(
       otherPublicKey,
       salt: checkedBytes(salt, 'salt'),
@@ -156,30 +163,11 @@ sealed class EcdhEngine {
       secondInfo: receive,
       length: length,
     );
-    return EcdhDirectionalKeys._(send: keys.first, receive: keys.second!);
+    return directionalKeys(keys.first, keys.second!);
   }
 
   /// Releases the private key immediately. Safe to call more than once.
   void dispose() => _key.dispose();
-
-  Uint8List _info(List<int> bytes, String name, {bool direction = false}) =>
-      checkedBytes(
-        bytes,
-        name,
-        maxLength: curve.maxInfoLength,
-        requireNonEmpty: direction,
-      );
-
-  void _checkAgreement(EcdhPublicKey peer, int length) {
-    if (isDisposed) throw StateError('The private key has been disposed');
-    if (peer.curve != curve) {
-      throw ArgumentError('Expected a key on the same curve', 'otherPublicKey');
-    }
-    // RFC 5869 section 2.3 limits expansion to 255 SHA-256 blocks.
-    if (length < 1 || length > 255 * 32) {
-      throw RangeError.range(length, 1, 255 * 32, 'length');
-    }
-  }
 }
 
 /// X25519 key agreement with a 32-byte public key.
@@ -211,11 +199,13 @@ final class X448Engine extends EcdhEngine {
 }
 
 /// Sending and receiving keys for the local peer. Keep both keys private.
-final class EcdhDirectionalKeys {
+final class EcdhDirectionalKeys implements DirectionalKeys {
   /// The outgoing key, equal to the other peer's incoming key.
+  @override
   final Uint8List send;
 
   /// The incoming key, equal to the other peer's outgoing key.
+  @override
   final Uint8List receive;
 
   EcdhDirectionalKeys._({required this.send, required this.receive});
@@ -223,3 +213,7 @@ final class EcdhDirectionalKeys {
   @override
   String toString() => 'EcdhDirectionalKeys';
 }
+
+// Both engines create results. Keep construction private to the package.
+EcdhDirectionalKeys directionalKeys(Uint8List send, Uint8List receive) =>
+    EcdhDirectionalKeys._(send: send, receive: receive);

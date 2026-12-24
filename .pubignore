@@ -6,6 +6,7 @@
 !/analysis_options.yaml
 !/pubspec.yaml
 !/lib/
+!/bin/
 !/example/
 !/test/
 !/tool/
@@ -14,6 +15,9 @@
 !/third_party/openssl/
 /third_party/openssl/*
 !/third_party/openssl/LICENSE.txt
+!/third_party/web/
+/third_party/web/*
+!/third_party/web/NOTICE.txt
 
 *.log
 *.swp

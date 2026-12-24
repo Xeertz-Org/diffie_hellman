@@ -62,6 +62,16 @@ Future<Directory> prepareOpenSsl(
   return source;
 }
 
+final _extension = Platform.isWindows ? 'lib' : 'a';
+
+/// Compile in the configured source tree. The web linker also needs its
+/// target-specific OpenSSL headers before the temporary tree is removed.
+Future<File> compileCrypto(Directory source, OpenSslTarget target) async {
+  final name = 'libcrypto.$_extension';
+  await _run(target.make, [..._makeOptions, name], source, target.environment);
+  return File.fromUri(source.uri.resolve(name));
+}
+
 /// Compile only libcrypto. Publish to the cache after a successful build.
 Future<File> buildCrypto(
   OpenSslTarget target,
@@ -80,9 +90,8 @@ Future<File> buildCrypto(
     if (Platform.isWindows) target.make,
   ]);
   final fingerprint = sha256.convert(utf8.encode(inputs));
-  final extension = Platform.isWindows ? 'lib' : 'a';
   final library = File.fromUri(
-    cache.uri.resolve('libcrypto-$fingerprint.$extension'),
+    cache.uri.resolve('libcrypto-$fingerprint.$_extension'),
   );
   // Always validate an explicit input. A cached binary needs no download.
   final cached = await library.exists();
@@ -94,13 +103,7 @@ Future<File> buildCrypto(
       .createTemp('build-');
   try {
     final source = await prepareOpenSsl(archive, temporary, target: target);
-    await _run(
-      target.make,
-      [..._makeOptions, 'libcrypto.$extension'],
-      source,
-      target.environment,
-    );
-    final result = File.fromUri(source.uri.resolve('libcrypto.$extension'));
+    final result = await compileCrypto(source, target);
     if (Platform.isWindows) {
       final staging = await cache.createTemp('incoming-');
       try {

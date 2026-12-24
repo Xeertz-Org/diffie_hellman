@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
 import 'package:hooks/hooks.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -10,7 +12,6 @@ import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/openssl_target.dart';
-import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
@@ -24,7 +25,9 @@ void main() {
     expect(manifest['name'], libraryName);
     expect(
       releaseTag,
-      matches('^libcrypto-${RegExp.escape(opensslVersion)}-r[1-9][0-9]*\$'),
+      matches(
+        '^libcrypto-ecdh-${RegExp.escape(opensslVersion)}-r[1-9][0-9]*\$',
+      ),
     );
     expect(prebuiltSourceDigest, opensslDigest);
     expect(prebuiltFiles.keys, unorderedEquals(NativeTarget.values));
@@ -37,13 +40,22 @@ void main() {
     test('links the binary release to its source, build and verification', () {
       final notes = releaseNotes('123');
       const repo = 'https://github.com/Xeertz-Org/diffie_hellman';
-      expect(notes['name'], 'libcrypto $opensslVersion · X25519 & X448');
+      expect(
+        notes['name'],
+        'libcrypto $opensslVersion · X25519 & X448 · ${releaseTag.split('-').last}',
+      );
       final body = notes['body']!;
       final summary = body.split('\n\n').first;
       expect(summary, startsWith('Built `libcrypto`'));
       expect(summary, contains('Android, iOS, Linux, macOS and Windows'));
       expect(summary, contains('X25519 and X448'));
       expect(summary, contains('`$libraryName`'));
+      expect(body, contains('WebAssembly'));
+      expect(body, contains('README.md#browser-setup'));
+      expect(body, isNot(contains('`dh.mjs`')));
+      for (final name in webAssetHashes.keys) {
+        expect(body, contains('`$name`'));
+      }
       final text = body.replaceAll(']($repo/', '](');
       expect(text.toLowerCase(), isNot(contains('xeertz-org')));
       expect(body, contains('official **OpenSSL** $opensslVersion sources'));
@@ -148,6 +160,49 @@ void main() {
         ),
       );
       expect(await sums.readAsString(), original);
+    });
+
+    test('ships only the verified ECDH files and their notices', () async {
+      final dir = await outputs();
+      await release.main([dir.path]);
+      final sums = await File.fromUri(dir.uri.resolve('SHA256SUMS'))
+          .readAsLines();
+      final notice = await File('third_party/web/NOTICE.txt').readAsBytes();
+      final expected = {
+        ...webAssetHashes,
+        'NOTICE-ecdh.txt': sha256.convert(notice).toString(),
+      };
+      final files = {
+        for (final t in NativeTarget.values) t.filename,
+        ...expected.keys,
+        'LICENSE.txt',
+        'LICENSE-OpenSSL.txt',
+      };
+      expect(sums.map((line) => line.split('  ').last), unorderedEquals(files));
+      expect(
+        await dir.list().map((entry) => entry.uri.pathSegments.last).toList(),
+        unorderedEquals([...files, 'SHA256SUMS', 'prebuilt.g.dart.txt']),
+      );
+      for (final MapEntry(key: name, value: hash) in expected.entries) {
+        final file = File.fromUri(dir.uri.resolve(name));
+        final bytes = await file.readAsBytes();
+        expect(sha256.convert(bytes).toString(), hash, reason: name);
+        expect(sums, contains('$hash  $name'));
+        bytes[0] ^= 1;
+        await file.writeAsBytes(bytes);
+        await expectLater(
+          release.main(['--check', dir.path]),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'reason',
+              contains(name),
+            ),
+          ),
+        );
+        bytes[0] ^= 1;
+        await file.writeAsBytes(bytes);
+      }
     });
   });
 
@@ -359,23 +414,6 @@ void main() {
       expect(target?.filename, 'libcrypto-windows-${arch.name}.dll');
       expect(target?.acceptsPrebuilt(code), isTrue);
       await _buildWithMissingArchive([windows], features: const []);
-      if (publishedRelease != releaseTag) {
-        expect(hasPublishedBinary(target!), isFalse);
-        if (!Platform.isWindows) {
-          // A source build needs a Windows host. A download would fail differently.
-          await expectLater(_build([windows], {}), throwsUnsupportedError);
-        }
-        await expectLater(
-          _build([windows], {'build_mode': 'fetch'}),
-          throwsA(
-            isA<StateError>().having(
-              (error) => error.message,
-              'message',
-              contains('No published binary'),
-            ),
-          ),
-        );
-      }
       final directory = await _temporary();
       final dll = File.fromUri(directory.uri.resolve(target!.filename));
       await dll.writeAsBytes([1, 2, 3]);
@@ -395,20 +433,30 @@ void main() {
     });
   }
 
-  test('defaults to downloads only for compatible builds', () {
+  test('builds from source until the verified release is available', () {
     final defines = _input(mac).userDefines;
-    expect(hasPublishedBinary(NativeTarget.macosArm64), isTrue);
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true, published: false).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
       Distribution.source,
     );
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true, published: true).mode,
-      Distribution.fetch,
-    );
-    expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: false, published: true).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
       Distribution.source,
+    );
+  });
+
+  test('an HTTPS mirror selects verified downloads on compatible builds', () {
+    const url = 'https://example.org/libcrypto';
+    final input = _input(mac, defines: {'release_base_url': url});
+    final options = BuildOptions.parse(
+      input.userDefines,
+      acceptsPrebuilt: true,
+    );
+    expect(options.mode, Distribution.fetch);
+    expect(options.mirror, Uri.parse('$url/'));
+    expect(
+      () => BuildOptions.parse(input.userDefines, acceptsPrebuilt: false),
+      throwsArgumentError,
     );
   });
 
@@ -604,6 +652,14 @@ Future<void> _buildWithMissingArchive(
   'openssl_archive': 'missing.tar.gz',
 });
 
+PackageUserDefines _userDefines(Directory root, Map<String, Object?> defines) =>
+    PackageUserDefines(
+      workspacePubspec: PackageUserDefinesSource(
+        defines: defines,
+        basePath: root.uri,
+      ),
+    );
+
 Future<void> _build(
   List<CodeAssetExtension> extensions,
   Map<String, Object?> defines,
@@ -612,12 +668,7 @@ Future<void> _build(
   await testBuildHook(
     mainMethod: hook.main,
     extensions: extensions,
-    userDefines: PackageUserDefines(
-      workspacePubspec: PackageUserDefinesSource(
-        defines: defines,
-        basePath: temporary.uri,
-      ),
-    ),
+    userDefines: _userDefines(temporary, defines),
     check: (_, output) {
       expect(output.dependencies, isEmpty);
       expect(output.assets.encodedAssets, isEmpty);
@@ -631,7 +682,10 @@ Future<Directory> _temporary() async {
   return dir;
 }
 
-BuildInput _input(CodeAssetExtension extension) {
+BuildInput _input(
+  CodeAssetExtension extension, {
+  Map<String, Object?>? defines,
+}) {
   final temporary = Directory.systemTemp.createTempSync('ecdh_target_');
   addTearDown(() => temporary.delete(recursive: true));
   final input = BuildInputBuilder()
@@ -640,6 +694,7 @@ BuildInput _input(CodeAssetExtension extension) {
       packageName: 'diffie_hellman_native',
       outputDirectoryShared: temporary.uri,
       outputFile: temporary.uri.resolve('output.json'),
+      userDefines: defines == null ? null : _userDefines(temporary, defines),
     )
     ..setupBuildInput()
     ..config.setupBuild(linkingEnabled: false)

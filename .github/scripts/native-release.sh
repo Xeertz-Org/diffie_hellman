@@ -24,7 +24,7 @@ require_immutable() {
     fail 'Check access and enable immutable releases before publishing.'
 }
 
-# Match the entire set, including both licenses and the checksum file.
+# Match native libraries, browser files, licenses, notices and checksums.
 check_assets() {
   local remote
   remote=$(jq -er --arg head "$head" --arg tag "$tag" --argjson draft "$1" '

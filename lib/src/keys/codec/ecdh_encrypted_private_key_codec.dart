@@ -6,6 +6,13 @@ abstract final class EcdhEncryptedPrivateKeyCodec {
   static const saltLength = 16;
   static const iterations = 600000;
   static const _maxIterations = 1000000;
+  static const _maxPasswordLength = 1024;
+
+  static void checkPassword(Uint8List password) {
+    if (password.isEmpty || password.length > _maxPasswordLength) {
+      throw ArgumentError('Expected 1..$_maxPasswordLength bytes', 'password');
+    }
+  }
 
   // RFC 8018 appendix A. PBES2 and PBKDF2 share the PKCS #5 OID prefix.
   static const _pkcs5 = [

@@ -4,21 +4,24 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
 import 'package:yaml/yaml.dart';
 
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/verified_file.dart';
 
-const _licenses = {
+final _packageFiles = {
+  for (final name in webAssetHashes.keys) name: 'lib/assets/$name',
   'LICENSE.txt': 'LICENSE',
   'LICENSE-OpenSSL.txt': 'third_party/openssl/LICENSE.txt',
+  'NOTICE-ecdh.txt': 'third_party/web/NOTICE.txt',
 };
 const _checksums = 'SHA256SUMS';
 const _proposal = 'prebuilt.g.dart.txt';
 const _approved = 'hook/src/prebuilt.g.dart';
-const _revision = 2;
-const _tag = 'libcrypto-$opensslVersion-r$_revision';
+const _revision = 1;
+const _tag = 'libcrypto-ecdh-$opensslVersion-r$_revision';
 
 /// Produce reviewable pins from an explicitly trusted set of build outputs.
 /// Never update the hook or publish a release as a side effect of a build.
@@ -70,18 +73,23 @@ const prebuiltFiles = <NativeTarget, VerifiedFile>{
   }
   pins.writeln('};');
   final proposed = utf8.encode(pins.toString());
-  if (check) await _verify(File(_approved), proposed);
-  for (final license in _licenses.entries) {
-    final bytes = await File(license.value).readAsBytes();
-    final file = asset(license.key);
+  for (final MapEntry(key: name, value: path) in _packageFiles.entries) {
+    final bytes = await File(path).readAsBytes();
+    final digest = sha256.convert(bytes).toString();
+    final pin = webAssetHashes[name];
+    if (pin != null && pin != digest) {
+      throw StateError('Web asset does not match its pin: $path.');
+    }
+    final file = asset(name);
     if (check) {
       await _verify(file, bytes);
     } else {
       await file.writeAsBytes(bytes);
     }
-    sums.writeln('${sha256.convert(bytes)}  ${license.key}');
+    sums.writeln('$digest  $name');
   }
   if (check) {
+    await _verify(File(_approved), proposed);
     await _verify(asset(_checksums), utf8.encode(sums.toString()));
     // The proposal belongs to the candidate, never to the public release.
     if (await asset(_proposal).exists()) {
@@ -98,7 +106,7 @@ const prebuiltFiles = <NativeTarget, VerifiedFile>{
 Future<void> _checkContents(Directory release) async {
   final allowed = {
     for (final target in NativeTarget.values) target.filename,
-    ..._licenses.keys,
+    ..._packageFiles.keys,
     _checksums,
     _proposal,
   };

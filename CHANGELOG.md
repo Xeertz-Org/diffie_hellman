@@ -2,6 +2,13 @@
 
 ### Added
 
+- Use `DhSession` for background finite-field generation, pair import and
+  derivation. Serve the standalone `DhWebAssets` worker in browsers with
+  `dart run diffie_hellman:web`. It selects WebAssembly or JavaScript at
+  startup. No optional package is required.
+- Share typed session code through `KeyAgreementSession<PublicKey, Keys>`
+  and `DirectionalKeys`. Both synchronous engine APIs remain available.
+
 - Use `EcdhEngine.generate`, `X25519Engine` or `X448Engine` for elliptic-curve
   Diffie-Hellman. Add `diffie_hellman_native` to an application to enable
   these operations. The existing import and Dart 3.9 minimum stay the same.
@@ -11,6 +18,9 @@
   public keys and optionally back up private keys in encrypted PKCS#8.
 - Read and write public key formats and encrypted envelopes in pure Dart,
   including on the web.
+- Use `EcdhSession` for asynchronous X25519 and X448 on native platforms
+  and in browsers. Web apps explicitly select the matching worker and
+  WebAssembly module with `EcdhWebAssets`. Existing engines stay synchronous.
 
 ## 2.1.0
 

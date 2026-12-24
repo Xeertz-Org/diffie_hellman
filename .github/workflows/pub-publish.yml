@@ -76,10 +76,21 @@ jobs:
         run: |
           dart pub get
           dart analyze --fatal-infos
-          dirs=(example lib test tool)
+          dirs=(bin example lib test tool)
           if [[ -d hook ]]; then dirs+=(hook); fi
           dart format --output=none --set-exit-if-changed "${dirs[@]}"
           OPENSSL=openssl dart test -r expanded
+          if [[ -d hook ]]; then
+            dart test -p chrome -c dart2js,dart2wasm -r expanded test/ecdh_session_test.dart test/web_assets_test.dart
+          else
+            dart test -p chrome -c dart2js,dart2wasm -r expanded test/src/engines/ecdh_engine_test.dart test/src/keys/ecdh_public_key_test.dart test/src/web test/src/session
+          fi
+      - name: Reproduce the finite-field worker
+        if: steps.select.outputs.package == 'diffie_hellman'
+        run: bash .github/scripts/dh-worker.sh --check
+      - name: Reproduce the worker and OpenSSL WebAssembly module
+        if: steps.select.outputs.package == 'diffie_hellman_native'
+        run: bash .github/scripts/verify-web.sh
       - name: Validate the exact archive
         shell: bash
         env:

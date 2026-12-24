@@ -45,3 +45,26 @@ int compareBytes(Uint8List a, Uint8List b) {
   }
   return a.length.compareTo(b.length);
 }
+
+void checkDerivedLength(int length) {
+  // RFC 5869 section 2.3 limits expansion to 255 SHA-256 blocks.
+  const maximum = 255 * 32;
+  if (length < 1 || length > maximum) {
+    throw RangeError.range(length, 1, maximum, 'length');
+  }
+}
+
+(Uint8List, Uint8List) checkedDirections(
+  List<int> sendInfo,
+  List<int> receiveInfo, {
+  int? maxLength,
+}) {
+  Uint8List label(List<int> bytes, String name) =>
+      checkedBytes(bytes, name, maxLength: maxLength, requireNonEmpty: true);
+  final send = label(sendInfo, 'sendInfo');
+  final receive = label(receiveInfo, 'receiveInfo');
+  if (compareBytes(send, receive) == 0) {
+    throw ArgumentError('Direction labels must differ', 'receiveInfo');
+  }
+  return (send, receive);
+}

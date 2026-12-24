@@ -1,4 +1,4 @@
-# Keep the release limited to source, tools, tests and redistributable notices.
+# Include the verified browser assets, tools, tests and notices.
 /*
 !/CHANGELOG.md
 !/LICENSE
@@ -6,6 +6,7 @@
 !/analysis_options.yaml
 !/pubspec.yaml
 !/lib/
+!/bin/
 !/example/
 !/hook/
 !/test/
@@ -15,6 +16,9 @@
 !/third_party/openssl/
 /third_party/openssl/*
 !/third_party/openssl/LICENSE.txt
+!/third_party/web/
+/third_party/web/*
+!/third_party/web/NOTICE.txt
 
 *.log
 *.swp

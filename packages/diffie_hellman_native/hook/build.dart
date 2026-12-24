@@ -23,7 +23,6 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
   final options = BuildOptions.parse(
     input.userDefines,
     acceptsPrebuilt: platform.acceptsPrebuilt(code),
-    published: hasPublishedBinary(platform),
   );
   if (options.mode != Distribution.source) {
     return bundlePrebuilt(input, output, platform, options);

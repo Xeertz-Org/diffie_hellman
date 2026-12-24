@@ -1,9 +1,18 @@
-# Native library for diffie_hellman
+# OpenSSL for diffie_hellman
 
 This package supplies the optional OpenSSL library for X25519 and X448 in
 [diffie_hellman](https://pub.dev/packages/diffie_hellman). All public
 Dart types live in the main package. Applications that only need
 finite-field groups can omit this dependency.
+
+**On the web, X25519 and X448 require `EcdhSession`** with the
+[browser files](#browser-setup). Finite-field agreement still works both
+synchronously and asynchronously through the main package.
+
+On native platforms, use `EcdhEngine` when you can block the caller.
+Prefer `EcdhSession` for responsive user interfaces, encrypted backups or
+shared native and browser code. Both derive the same keys for the same
+inputs. See the [usage guide](https://pub.dev/packages/diffie_hellman#choosing-an-engine-or-a-session).
 
 ## Installation
 
@@ -18,7 +27,8 @@ dependencies:
 
 For a local checkout use paths to `diffie_hellman` and
 `diffie_hellman/packages/diffie_hellman_native` respectively.
-Run `dart pub get` or `flutter pub get`. Only import the main package.
+Run `dart pub get` or `flutter pub get`. The native example below only
+imports the main package.
 
 ```dart
 import 'package:diffie_hellman/diffie_hellman.dart';
@@ -50,17 +60,22 @@ hooks:
       features: [ecdh]
 ```
 
-| Setting | Result on supported targets |
+| Setting | Result on native targets |
 |---|---|
 | Omit `features` | Enable `ecdh` by default |
 | `features: [ecdh]` | Build X25519 and X448 together, including encrypted private key backups |
-| `features: []` | Skip OpenSSL entirely, including the compiler lookup and any `openssl_archive` setting |
+| `features: []` | Skip native OpenSSL, including the compiler lookup and any `openssl_archive` setting |
 
 Use `[]` to disable native operations for **all** consumers in the app.
 Dart treats a blank or `null` value like an omitted setting. The package
-stays in the dependency graph with its Dart version requirement. Check
-`EcdhEngine.supports(curve)` before use. Public key formats and finite-field
-operations remain available.
+stays in the dependency graph with its Dart version requirement. Public key
+formats and finite-field operations remain available. The
+[browser files](#browser-setup) are controlled independently.
+
+To offer optional curves, check `EcdhEngine.supports(curve)` for a native
+engine or `await EcdhSession.supports(curve, webAssets: files)` for a session.
+Omit `webAssets` on native platforms. A browser check can load the files.
+If the protocol requires a curve, open it directly and handle failure.
 
 The only supported family name is `ecdh`. Choose the individual curve in
 Dart. Unknown names, including individual curves, and malformed lists
@@ -71,25 +86,150 @@ On macOS, Flutter 3.50.4 can leave an empty framework directory after
 disabling the native library. To prevent a signing error, run `flutter clean`
 in the app before `flutter pub get` when switching to `features: []`.
 
+## Browser setup
+
+Use `EcdhSession` with the two files in `lib/assets/`. Deploy both with
+the matching client. The shared session API also supports `DhSession`
+through the main package's separate finite-field worker. Only include
+the files for the families your web app uses.
+
+For manual deployment, the matching GitHub release includes the same
+ECDH files as this package. Serve `runtime.mjs` and `crypto.wasm` together
+from the app's origin. Check them against `SHA256SUMS` before deployment
+and include both licenses and `NOTICE-ecdh.txt`. For finite-field sessions,
+obtain `dh.mjs` separately from the main package.
+
+The elliptic-curve worker runs
+OpenSSL 4.1.1 compiled to WebAssembly, whether the app itself is compiled
+to JavaScript or WebAssembly. Both curves, directional derivation and
+encrypted backups use the same formats as the native engines. Applications
+choose these files explicitly. The native build hook does not bundle them.
+
+### Dart web
+
+For a browser-only app set [`features: []`](#choose-native-features) before
+running `dart pub get`. This avoids preparing a native library for the
+computer running `dart run`.
+
+```sh
+dart pub get
+dart run diffie_hellman_native:web web/crypto
+```
+
+In a mixed app, keep native features enabled. The standard command above
+runs your app's build hooks for the host. To install just the browser files
+without a native download or compiler, run the same installer directly
+after `dart pub get` from the directory containing `.dart_tool/`.
+
+```sh
+dart --packages=.dart_tool/package_config.json package:diffie_hellman_native/install_web.dart web/crypto
+```
+
+Serve the resulting directory alongside the application. The installer
+checks both files and accepts an identical installation. On upgrade, use
+a new directory and switch both URLs together. It refuses to overwrite a
+different installation. If your server already exposes package assets,
+you can point to that same-origin directory directly.
+
+```dart
+final files = EcdhWebAssets.fromBase(Uri.base.resolve('crypto/'));
+```
+
+Use a trusted absolute directory ending in `/`. For a nested route,
+resolve against the application's deployment base. Use the
+`EcdhWebAssets(worker: ..., module: ...)` constructor for custom filenames.
+
+### Flutter web
+
+Declare the [package assets](https://docs.flutter.dev/ui/assets/assets-and-images#bundling-of-package-assets)
+in your application's `pubspec.yaml`. The platform filter keeps them out
+of native bundles. Flutter handles the files without the Dart copy command.
+
+```yaml
+flutter:
+  assets:
+    - path: packages/diffie_hellman_native/assets/
+      platforms: [web]
+```
+
+Add `web` to the app with `flutter pub add web`. In a web-only file, resolve
+the actual filenames after `WidgetsFlutterBinding.ensureInitialized()`.
+This also handles `flutter build web --web-content-hash`.
+
+```dart
+import 'dart:ui_web' as ui;
+import 'package:diffie_hellman/diffie_hellman.dart';
+import 'package:web/web.dart' as web;
+
+EcdhWebAssets browserFiles() => EcdhWebAssets.flutter(
+  ui.assetManager.getAssetUrl,
+  base: Uri.parse(web.document.baseURI),
+);
+```
+
+For a shared app, use a
+[conditional import](https://dart.dev/tools/pub/create-packages#conditionally-importing-and-exporting-library-files)
+with `dart.library.js_interop` to select this file. The native implementation
+can return `null` from `EcdhWebAssets? browserFiles()`.
+
+### Open a session
+
+Pass the resolved files on web. Leave `webAssets` unset on native builds.
+
+```dart
+final local = await EcdhSession.generate(EcdhCurve.x25519, webAssets: files);
+try {
+  final peer = await exchangeAndAuthenticate(local.publicKey);
+  final key = await local.deriveKey(peer, salt: sessionSalt, info: label);
+  // Use the key locally. Erase mutable copies when done.
+} finally {
+  await local.dispose();
+}
+```
+
+See the [session example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/session.dart) for a local exchange.
+A probe with `EcdhSession.supports` loads the worker when files are supplied.
+Open directly when your protocol already specifies the curve. Missing
+support raises `UnsupportedError`. A mismatched module raises `StateError`.
+Treat both as failures and fix the installation before continuing.
+
+### Deployment and trust
+
+- Serve both files with the app over HTTPS or on localhost. Use a JavaScript
+  media type for `runtime.mjs` and `application/wasm` for `crypto.wasm`.
+  Module workers, WebAssembly and secure browser randomness must be available.
+- For a restrictive Content Security Policy, allow local workers and fetches
+  with `worker-src 'self'` and `connect-src 'self'`. The worker needs
+  `script-src 'self' 'wasm-unsafe-eval'` for WebAssembly compilation.
+  Serve one consistent policy on each response, including the worker.
+- Trust the worker as application code. It checks the decoded size and
+  SHA-256 digest of the module before use. A compromised page or worker
+  can defeat that check. Never accept file locations from a peer.
+- Concurrent sessions share a worker for the same pair of URLs. Each owns
+  a separate private key in WebAssembly memory. The worker releases keys on
+  disposal and stops after the last session. If it stops unexpectedly or
+  fails to respond for 30 seconds with work pending, open new sessions.
+  As with native operations, the library cannot guarantee erasure of every
+  copy made by the runtime. Use [encrypted backups](#optional-encrypted-backups)
+  only with trusted storage and an authenticated record of the local identity.
+
 ### Choose how to obtain OpenSSL
 
-`features` selects the algorithms. `build_mode` selects how to bundle them.
+For native builds, `features` selects the algorithms and `build_mode` selects
+how to bundle them.
 The app always calls the same Dart API. The hook runs during the build.
 There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `source` (default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` (published targets) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-While the Windows release is under review, Windows builds default to
-`source`. To use the candidate DLLs, select `local` with the matching files
-or `fetch` with a verified HTTPS mirror. Public downloads on other platforms
-continue to use the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
-at build time. When the deployment version or sanitizer needs a custom
-build, the hook selects `source` unless a mode is explicit. Flutter still
-needs the tools for building and signing the app.
+This release candidate defaults to `source` until the new binaries are
+published and verified. To try the candidate, select `local` with matching
+files or `fetch` with an HTTPS mirror. Flutter still needs the tools for
+building and signing the app.
 
 #### Use local binaries
 
@@ -128,14 +268,15 @@ device. For targets with a compiler sanitizer enabled, select `source`.
 
 By default `fetch` uses the versioned GitHub release. To use a private mirror,
 provide its HTTPS directory containing those same files. Omit credentials,
-query strings and fragments. The example uses a placeholder host.
+query strings and fragments. On compatible targets, setting `release_base_url`
+alone selects `fetch`. The example uses a placeholder host.
 
 ```yaml
 hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/libcrypto-4.1.1-r2/
+      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r1/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -179,10 +320,10 @@ hooks:
       openssl_archive: vendor/openssl-4.1.1.tar.gz
 ```
 
-On the web and other unsupported targets the hook produces no library.
-Finite-field operations and public key formats remain available.
-`EcdhEngine.isAvailable` returns false and attempts to create an ECDH engine
-throw `UnsupportedError`. For a command-line app, use `dart build cli` and
+The hook produces no native library for browsers. In a web app
+`EcdhEngine.isAvailable` returns false. Use [asynchronous sessions](#browser-setup)
+for the browser and the same public key formats on every platform.
+For a native command-line app, use `dart build cli` and
 ship the complete bundle, including its `lib` directory. Flutter bundles
 the library automatically.
 
@@ -234,7 +375,7 @@ Use `EcdhEngine.generate(curve)` with the curve agreed by your protocol,
 either `EcdhCurve.x25519` or `EcdhCurve.x448`. If the curve is fixed,
 you can call `X25519Engine.generate()` or `X448Engine.generate()` directly.
 Share `local.publicKey.bytes` and call `local.dispose()` in a `finally` block.
-The [runnable example](example/example.dart) creates both peers and a
+The [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/example.dart) creates both peers and a
 fresh public session salt using the system random number generator.
 
 ## Derive separate sending and receiving keys
@@ -357,7 +498,7 @@ try {
   Losing the password or the backup prevents recovery from that copy.
   These operations are synchronous and intentionally expensive. On Flutter,
   create, use and dispose the engine in the same worker isolate. See the
-  [runnable example](example/persistence.dart), which writes only encrypted
+  [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart), which writes only encrypted
   bytes to a temporary file and keeps the trusted record in memory.
 
 ## Development
@@ -373,6 +514,7 @@ dart pub get
 dart analyze --fatal-infos
 dart test -r expanded
 dart run example/example.dart
+dart run example/session.dart
 dart run example/persistence.dart
 dart build cli --target tool/performance_delta.dart --output build/benchmark
 build/benchmark/bundle/bin/performance_delta
@@ -391,16 +533,43 @@ export mapping in this package, each under `lib/src/third_party`. Increase
 the symbol prefix version for an incompatible native interface. Rerun the
 tests and platform builds after an update.
 
+### Rebuild the browser files
+
+These are project builds from the same verified OpenSSL source archive as
+the native libraries. The [OpenSSL platform policy](https://openssl-library.org/policies/general-supplemental/platforms/)
+does not provide an upstream browser binary. The generated C code exposes
+only header values and layout information. The worker calls the OpenSSL
+functions through Dart JavaScript interop.
+
+Use Dart 3.14.5, package `web` 1.1.2 and Emscripten 7.0.5 on macOS or Linux.
+The browser build uses size optimization and link-time optimization.
+Run the following from the repository root with `emcc` on the path.
+
+```sh
+dart pub get
+cd packages/diffie_hellman_native
+dart pub get
+dart --packages=.dart_tool/package_config.json tool/build_web.dart --verify
+dart --packages=.dart_tool/package_config.json tool/build_web.dart --check
+dart test -p chrome -c dart2js,dart2wasm test/ecdh_session_test.dart test/web_assets_test.dart
+```
+
+`--verify` checks the pinned files and source inputs without Emscripten.
+`--check` also rebuilds and compares both files. Omit the flag to regenerate
+the pair and its manifest after a reviewed change. For an offline rebuild
+append `--openssl-archive=/path/to/openssl-4.1.1.tar.gz`. Keep the toolchain,
+worker dependencies and [notices](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/third_party/web/NOTICE.txt) in sync.
+The release procedure copies this exact pair alongside the native libraries.
+
 ### Prepare a binary release
 
-Binary tags follow `libcrypto-<OpenSSL version>-r<revision>`, independently
+Binary tags follow `libcrypto-ecdh-<OpenSSL version>-r<revision>`, independently
 of the Dart package version. Start with `r1` for each OpenSSL version. For a
 new build of the same version, increment `_revision` in
-`tool/prepare_release.dart`. Reuse the same release for Dart-only changes.
-When adding a target, keep unchanged binaries on the published release
-only if every existing digest matches. Build unpublished targets from
-source by default. For changes to existing binaries, stage the entire
-release with `defaultDistribution` set to `Distribution.source`.
+`tool/prepare_release.dart`. Reuse the same release only when all distributed
+files are unchanged, including browser files and notices.
+Stage a new binary release with `defaultDistribution` set to
+`Distribution.source` so checkouts can build before the files are public.
 
 Run `Native release candidates` on the protected default branch. If Apple
 silicon runners are unavailable, select **Build Apple targets on Intel Macs**.
@@ -408,7 +577,8 @@ This changes the host for the five Apple builds. The same twelve targets and
 verification steps apply. Always review the files from the chosen run.
 
 The workflow builds all twelve targets through the same hook as an application,
-checks their exports and runs the Linux and Windows tests. Download the
+checks their exports and runs the Linux and Windows tests. It also reproduces
+the ECDH worker and the WebAssembly module from source. Download the
 `release-candidate` artifact into an empty `build/candidate` directory
 in this package. Record the run ID.
 
@@ -428,8 +598,8 @@ dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/c
 Review the source revision, target platforms, exported symbols and checksums.
 Test the actual candidate binaries on their targets. Compare
 `prebuilt.g.dart.txt` with `hook/src/prebuilt.g.dart` before applying the
-proposal. The check recomputes the pins and validates the licenses and
-checksums without modifying the candidate.
+proposal. The check recomputes the pins and validates the browser files,
+licenses, notices and checksums without modifying the candidate.
 
 ```sh
 cp build/candidate/prebuilt.g.dart.txt hook/src/prebuilt.g.dart
@@ -449,8 +619,9 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    Review the generated title, notes and checksums in the workflow summary.
    The notes summarize the build and link the official source release,
    build run, checksums and verification instructions. The write job uploads
-   the twelve individual libraries, `SHA256SUMS` and both licenses. It leaves
-   the proposal out of the release.
+   the twelve native libraries, `runtime.mjs`, `crypto.wasm`,
+   `SHA256SUMS`, both licenses and `NOTICE-ecdh.txt`. It leaves the
+   proposal out of the release.
 4. From a clean checkout of the reviewed revision, run the following at
    the repository root with Bash, Dart, GitHub CLI (`gh`), `jq` and `shasum`.
    Use a maintainer account with administrative read access to check
@@ -459,12 +630,12 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
 
 ```sh
 (cd packages/diffie_hellman_native && dart pub get)
-bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r2
-bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r2
+bash .github/scripts/native-release.sh --check libcrypto-ecdh-4.1.1-r1
+bash .github/scripts/native-release.sh --publish libcrypto-ecdh-4.1.1-r1
 ```
 
-Publication checks all 15 attachments again, verifies the GitHub release
-attestation and checks all twelve public downloads against the reviewed pins.
+Publication checks every attachment again, verifies the GitHub release
+attestation and tests all twelve native downloads against the reviewed pins.
 Avoid concurrent edits to the draft. If you edit the release notes, check
 that the tag and target commit are still correct before publishing.
 GitHub may take a few seconds to issue the attestation. The script retries
@@ -472,13 +643,12 @@ only the verification. If it still fails, inspect the published release
 and run the read-only check.
 
 ```sh
-bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r2
+bash .github/scripts/native-release.sh --verify libcrypto-ecdh-4.1.1-r1
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new
-binary tag. After successful verification, set `publishedRelease`
-in `hook/src/prebuilt.dart` to the exact tag just verified. Enable
-`Distribution.fetch` for all supported targets. Update the installation
+binary tag. After successful verification, set `defaultDistribution` in
+`hook/src/build_options.dart` to `Distribution.fetch`. Update the installation
 notes and changelog, then rerun the tests and package checks.
 
 ### Check and publish the Dart packages
@@ -486,8 +656,9 @@ notes and changelog, then rerun the tests and package checks.
 From the repository root, prepare both distributions with Dart 3.14.5.
 Pub normally reads ignore rules up to the Git root. The helper stages an
 isolated copy, runs `dart pub publish --dry-run` and compares the files
-in each archive with the source tree. No binaries, workspace overrides
-or parent package files should enter the native archive.
+in each archive with the source tree. The optional package ships its two
+verified browser files. Exclude native binaries, workspace overrides and
+parent package files.
 
 ```sh
 mkdir -p build/packages
@@ -523,9 +694,10 @@ binary release tag never triggers a Dart publication.
 
 ## Licenses
 
-The Dart package uses the [BSD 3-Clause License](LICENSE).
-OpenSSL is distributed under the [Apache License 2.0](third_party/openssl/LICENSE.txt).
+The Dart package uses the [BSD 3-Clause License](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/LICENSE).
+OpenSSL is distributed under the [Apache License 2.0](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/third_party/openssl/LICENSE.txt).
 Include both licenses when distributing a binary that contains OpenSSL.
+For web builds also include the [browser notices](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/third_party/web/NOTICE.txt).
 
 **OpenSSL** is a registered trademark of the OpenSSL Software Foundation.
 This project is not affiliated with or endorsed by the **OpenSSL** Project.

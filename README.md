@@ -1,8 +1,10 @@
 # Diffie-Hellman for Dart
 
-Pure Dart implementation of classical finite-field Diffie-Hellman with
-[16 named groups](#named-groups), PEM import and export, and HKDF-SHA256
-key derivation. It doesn't provide post-quantum protection.
+Use [16 named finite-field groups](#named-groups) in pure Dart or add the
+optional native library for [X25519 and X448](#x25519-and-x448). Both engines
+derive one application key or separate keys for sending and receiving with
+HKDF-SHA256. Both implement classical Diffie-Hellman and provide no
+post-quantum protection.
 
 > **Upgrading from 1.x?** The PEM format changed in 2.0.0. You can
 > [keep your key pair](#upgrading-from-1x) and
@@ -10,12 +12,57 @@ key derivation. It doesn't provide post-quantum protection.
 
 ## Installation
 
-Requires Dart `>=3.9.0 <4.0.0`. Update `pubspec.yaml`, then run `dart pub get`.
+For finite-field Diffie-Hellman, add only `diffie_hellman`. It supports Dart
+3.9 and later in the 3.x series, including web builds. It has no native
+build hook and does not download, compile or load OpenSSL.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^2.1.0
+  diffie_hellman: ^2.2.0
 ```
+
+For elliptic-curve Diffie-Hellman (ECDH), add the native package to the
+application too. Use Dart 3.13 or later in the 3.x series. The
+[native package](https://pub.dev/packages/diffie_hellman_native#choose-how-to-obtain-openssl)
+can compile OpenSSL from source or bundle a verified prebuilt library.
+
+```yaml
+dependencies:
+  diffie_hellman: ^2.2.0
+  diffie_hellman_native: ^0.1.0
+```
+
+Run `dart pub get` or `flutter pub get`. In either case, import just
+`package:diffie_hellman/diffie_hellman.dart`.
+
+The native package enables both curves by default. If another dependency
+brings it in and your app only needs finite-field groups, put this in the
+app's `pubspec.yaml` (the workspace root for a Pub workspace) and rebuild.
+
+```yaml
+hooks:
+  user_defines:
+    diffie_hellman_native:
+      features: []
+```
+
+This skips the OpenSSL download, compilation and bundling for the whole app.
+The dependency still requires Dart 3.13 or later. Use `features: [ecdh]`
+to explicitly enable X25519 and X448 together. When disabling the library
+in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
+to remove the old framework.
+
+Use `build_mode` under the same settings to choose how the native library
+is supplied. This checkout defaults to `source` (Perl, Make, tar and a C
+toolchain). Use `local` with `local_path` for offline builds or `fetch`
+with `release_base_url` for an HTTPS mirror of the pinned binaries.
+The public binary release is pending. The app needs no runtime download.
+
+| Capability | Main package alone | With the native library |
+| --- | --- | --- |
+| Finite-field groups and keys | All platforms | All platforms |
+| Read and write ECDH public keys and encrypted envelopes | All platforms | All platforms |
+| ECDH key generation, agreement and private key import or export | Unavailable | Android, iOS, Linux and macOS on supported architectures |
 
 ## Derive a shared key
 
@@ -82,6 +129,64 @@ print(base64Encode(aliceKeys.send) == base64Encode(bobKeys.receive)); // true
 print(base64Encode(bobKeys.send) == base64Encode(aliceKeys.receive)); // true
 ```
 
+## X25519 and X448
+
+Select the curve required by your protocol. `EcdhEngine.isAvailable` reports
+whether this build supports any curve. Use `EcdhEngine.supports(curve)` to
+check a particular curve. A missing or incompatible library, Windows or a
+web build leaves ECDH unavailable. Creating an engine for an unavailable
+curve throws `UnsupportedError`. No other algorithm is selected automatically.
+
+```dart
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:diffie_hellman/diffie_hellman.dart';
+
+Uint8List agree(
+  EcdhEngine local,
+  Uint8List authenticatedPeerBytes,
+  Uint8List sessionSalt,
+) {
+  final peer = EcdhPublicKey.fromBytes(
+    authenticatedPeerBytes,
+    curve: local.curve,
+  );
+  return local.deriveKey(
+    peer,
+    salt: sessionSalt,
+    info: utf8.encode('example/v1/session'),
+  );
+}
+```
+
+Create `local` with `EcdhEngine.generate(curve)`, where `curve` is
+`EcdhCurve.x25519` or `EcdhCurve.x448`. For a fixed curve, use
+`X25519Engine.generate()` or `X448Engine.generate()`. Exchange
+`local.publicKey.bytes` and authenticate both the peer's public key and
+the session parameters. Always call `local.dispose()` in a `finally` block.
+Keep the engine in one isolate. Public keys remain usable after disposal.
+
+- Raw [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748) keys are 32 bytes
+  for X25519 and 56 for X448. Public keys also support
+  [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410) binary DER
+  (`toDer`, `fromDer`) and text PEM (`toPem`, `fromPem`).
+- The [directional key example](#separate-keys-for-sending-and-receiving)
+  also applies to ECDH. Its public key is always present. For interoperability,
+  the HKDF context is both raw public keys in ascending byte order followed by
+  the label. The label limit is 960 bytes for X25519 and 912 for X448.
+- Generated private keys and the raw shared secret stay in native memory.
+  Use `EcdhEngine.fromPrivateKeyBytes(bytes, curve: curve)` for a key you
+  already own. Protect and erase the caller's copy separately.
+- Private key export is disabled by default. For persistent identities, set
+  `exportable: true`, then use `exportEncryptedPrivateKey(password: password)`.
+  Store the encrypted PKCS#8 file with integrity protection and the password
+  separately. Restore with `EcdhEngine.fromEncryptedPrivateKey` and a trusted
+  **local** public key. See the [backup profile and example](https://pub.dev/packages/diffie_hellman_native#optional-encrypted-backups)
+  before storing keys. Password operations are synchronous and expensive.
+- For command-line apps with native assets, use `dart build cli` and ship the
+  entire bundle. Flutter packages the library with the app.
+
 ## Upgrading from 1.x
 
 Use `fromLegacyPem()` for 1.1.0–1.4.0 exports and `fromPem()` for standard PEM.
@@ -140,6 +245,8 @@ key derivation unchanged. Coordinate any protocol changes separately.
 
 ## Shared secrets
 
+The finite-field engine `DhPkcs3Engine` offers these methods.
+
 - `deriveKey()` derives a symmetric key with HKDF-SHA256.
 - [`deriveDirectionalKeys()`](#separate-keys-for-sending-and-receiving) derives
   a sending key and a receiving key from the same shared secret.
@@ -152,8 +259,8 @@ Dart doesn't guarantee constant-time arithmetic or secure erasure from memory.
 
 ## Key formats
 
-Standard PEM wraps Base64 data in headers. Both public and private key
-values are encoded as positive DER integers.
+Standard PEM wraps Base64 data in headers. For finite-field keys, both public
+and private values are encoded as positive DER integers.
 
 | Parameter format | Fields | Export |
 | --- | --- | --- |
@@ -219,6 +326,12 @@ and leave enough distinct exponents below `q`.
   [RFC 7919](https://www.rfc-editor.org/rfc/rfc7919)
 - NIST guidance on [key establishment](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-56Ar3.pdf)
   and [key management](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-57pt1r5.pdf)
+
+## Licenses
+
+The package uses the [BSD 3-Clause License](LICENSE). The bindings generated
+from OpenSSL headers carry the [Apache License 2.0](third_party/openssl/LICENSE.txt).
+Include the relevant notices when distributing your application.
 
 [API documentation](https://pub.dev/documentation/diffie_hellman/latest/) ·
 [Changelog and breaking changes](https://pub.dev/packages/diffie_hellman/changelog) ·

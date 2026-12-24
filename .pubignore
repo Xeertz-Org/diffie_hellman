@@ -9,6 +9,11 @@
 !/example/
 !/test/
 !/tool/
+!/third_party/
+/third_party/*
+!/third_party/openssl/
+/third_party/openssl/*
+!/third_party/openssl/LICENSE.txt
 
 *.log
 *.swp

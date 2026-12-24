@@ -1,0 +1,109 @@
+name: Prepare native release
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Run ID of the reviewed Native release candidates build
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: native-release
+  cancel-in-progress: false
+
+env:
+  CANDIDATE: ${{ inputs.candidate }}
+
+jobs:
+  verify:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      manifest: ${{ steps.check.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a successful build from this branch and the same sources
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/native-release" |
+            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)'
+          [[ "$CANDIDATE" =~ ^[1-9][0-9]*$ ]]
+          source_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" |
+            jq -er 'select(.path == ".github/workflows/native-candidates.yml" and
+              .event == "workflow_dispatch" and .status == "completed" and
+              .conclusion == "success" and .head_branch == env.GITHUB_REF_NAME and
+              .head_repository.full_name == env.GITHUB_REPOSITORY) | .head_sha')
+          [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$source_sha" "$GITHUB_SHA"
+          git diff --exit-code --name-only "$source_sha" "$GITHUB_SHA" -- . ':!packages/diffie_hellman_native/hook/src/prebuilt.g.dart'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          run-id: ${{ inputs.candidate }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/candidate
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: 3.14.5
+          cache: false
+      - name: Match every file against the reviewed package
+        id: check
+        working-directory: packages/diffie_hellman_native
+        shell: bash
+        run: |
+          dart pub get
+          dir="$RUNNER_TEMP/candidate"
+          cmp "$dir/prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
+          tag=$(dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --check "$dir")
+          dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-local "$dir"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          manifest=$(sha256sum "$dir/SHA256SUMS" | cut -d' ' -f1)
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          cat "$dir/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
+  draft:
+    needs: verify
+    environment: native-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidate
+          run-id: ${{ inputs.candidate }}
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Upload only verified assets to a new draft
+        working-directory: candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          MANIFEST: ${{ needs.verify.outputs.manifest }}
+        run: |
+          printf '%s  SHA256SUMS\n' "$MANIFEST" | sha256sum --strict --check
+          sha256sum --strict --check SHA256SUMS
+          mapfile -t assets < <(cut -c67- SHA256SUMS)
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" |
+            jq -e 'all(.[]; .ref != "refs/tags/" + env.TAG)'
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e 'all(.[][]; .tag_name != env.TAG)'
+          gh release create "$TAG" SHA256SUMS "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "$TAG" --latest=false \
+            --notes "Native binaries from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE"

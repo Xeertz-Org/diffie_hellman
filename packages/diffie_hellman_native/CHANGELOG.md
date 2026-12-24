@@ -9,6 +9,6 @@
   even when the dependency is transitive.
 - Select `build_mode: source`, `local` or `fetch` independently of features.
   Verify the size and SHA-256 digest of each prebuilt file, including cached
-  downloads and copies from an HTTPS mirror. Source builds remain the default
-  until public binaries are available.
+  downloads and copies from an HTTPS mirror. Compatible targets use
+  `fetch` by default.
 - Export only the versioned functions required by the Dart bindings.

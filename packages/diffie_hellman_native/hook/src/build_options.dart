@@ -4,8 +4,7 @@ import 'package:hooks/hooks.dart';
 
 enum Distribution { source, fetch, local }
 
-// Switch to fetch only after verifying the published release against the pins.
-const defaultDistribution = Distribution.source;
+const defaultDistribution = Distribution.fetch;
 const _prefix = 'hooks.user_defines.diffie_hellman_native';
 
 final class BuildOptions {

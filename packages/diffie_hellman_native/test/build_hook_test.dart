@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../hook/build.dart' as hook;
+import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/openssl_target.dart';
@@ -280,7 +281,19 @@ void main() {
     macOS: MacOSCodeConfig(deploymentVersion: AppleVersion(13)),
   );
 
-  test('default and explicit ECDH builds require a valid archive', () async {
+  test('defaults to downloads only for compatible builds', () {
+    final defines = _input(mac).userDefines;
+    expect(
+      BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
+      Distribution.fetch,
+    );
+    expect(
+      BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
+      Distribution.source,
+    );
+  });
+
+  test('an explicit OpenSSL archive selects a source build', () async {
     for (final features in [
       null,
       ['ecdh'],
@@ -499,7 +512,7 @@ Future<Directory> _temporary() async {
   return dir;
 }
 
-OpenSslTarget _target(CodeAssetExtension extension) {
+BuildInput _input(CodeAssetExtension extension) {
   final temporary = Directory.systemTemp.createTempSync('ecdh_target_');
   addTearDown(() => temporary.delete(recursive: true));
   final input = BuildInputBuilder()
@@ -512,6 +525,10 @@ OpenSslTarget _target(CodeAssetExtension extension) {
     ..setupBuildInput()
     ..config.setupBuild(linkingEnabled: false)
     ..addExtension(extension);
-  final code = input.build().config.code;
+  return input.build();
+}
+
+OpenSslTarget _target(CodeAssetExtension extension) {
+  final code = _input(extension).config.code;
   return OpenSslTarget.forConfig(code, NativeTarget.forConfig(code)!);
 }

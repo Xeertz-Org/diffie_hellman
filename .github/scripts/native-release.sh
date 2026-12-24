@@ -33,6 +33,20 @@ check_assets() {
   [[ $remote == "$sums" ]]
 }
 
+# GitHub can make the release public before its attestation is available.
+verify_attestation() {
+  local delay
+  for delay in 0 2 4 8 16; do
+    if (( delay )); then
+      echo "Release published. Retrying verification in ${delay}s." >&2
+      sleep "$delay"
+    fi
+    gh release verify "$tag" --repo "$repo" && return 0
+    [[ $mode == --publish ]] || return 1
+  done
+  fail "Release published. Check the attestation again with --verify $tag."
+}
+
 if [[ $mode == --check || $mode == --publish ]]; then
   require_immutable
   changes=$(git status --porcelain)
@@ -66,7 +80,8 @@ if [[ $mode == --check || $mode == --publish ]]; then
   echo "Verified draft $tag at $head."
   [[ $mode == --publish ]] || exit 0
 
-  gh api --method PATCH "repos/$repo/releases/$id" -F draft=false -f make_latest=false |
+  gh api --method PATCH "repos/$repo/releases/$id" \
+    -f tag_name="$tag" -f target_commitish="$head" -F draft=false -f make_latest=false |
     check_assets false ||
     fail 'Check the release on GitHub before retrying. It may already be public.'
 else
@@ -74,7 +89,7 @@ else
     fail 'Expected an immutable release with exactly the reviewed assets.'
 fi
 
-gh release verify "$tag" --repo "$repo"
+verify_attestation
 if [[ $mode == --verify-pub ]]; then
   "${tool[@]}" tool/build_native.dart --verify-pub "$tag"
 else

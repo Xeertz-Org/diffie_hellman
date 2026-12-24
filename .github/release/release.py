@@ -13,7 +13,18 @@ import urllib.request
 from pathlib import Path
 
 from check import verify
-from plan import NATIVE, PACKAGES, POLICY, STATE, ancestor, git, read, require, tag
+from plan import (
+    MAIN,
+    NATIVE,
+    PACKAGES,
+    POLICY,
+    STATE,
+    ancestor,
+    git,
+    read,
+    require,
+    tag,
+)
 from prepare import api
 
 
@@ -47,7 +58,13 @@ def verify_tag(ref, sha):
 
 def dispatch(sha):
     require(ancestor(sha, "origin/master"), "Release must be in master history")
-    for name, value in approved(sha).items():
+    packages = approved(sha)
+    for name in (MAIN, NATIVE):
+        if name not in packages:
+            continue
+        if name == NATIVE and MAIN in packages:
+            wait_for_main(packages[MAIN])
+        value = packages[name]
         ref = tag(name, value)
         refs = api(f"git/matching-refs/tags/{ref}")
         if not any(item["ref"] == "refs/tags/" + ref for item in refs):
@@ -106,15 +123,47 @@ def pub_info(name):
         raise
 
 
+def has_version(info, value):
+    return any(v["version"] == value for v in info["versions"])
+
+
+def wait_for_main(value):
+    # A successful upload can precede visibility to the native package resolver.
+    for delay in (0, 5, 10, 20, 40, 60, 90):
+        if delay:
+            time.sleep(delay)
+        if has_version(pub_info(MAIN), value):
+            return
+    raise TimeoutError(f"{MAIN} {value} is not available on pub.dev. Retry the original run.")
+
+
+def first_native_notice(value, archive):
+    print("::notice::First publication requires the maintainer to publish the verified archive.")
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        repo = os.environ["GITHUB_SERVER_URL"] + "/" + os.environ["GITHUB_REPOSITORY"]
+        url = f"{repo}/releases/download/{tag(NATIVE, value)}/{archive.name}"
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        with open(summary, "a") as out:
+            print(
+                f"## First publication of `{NATIVE} {value}`\n\n"
+                f"Download [{archive.name}]({url}) and verify its SHA-256 digest "
+                f"`{digest}`. Sign in as the maintainer and run "
+                f"`dart pub publish --from-archive={archive.name}`.\n\n"
+                f"Then follow [publisher setup]({repo}/blob/{tag(NATIVE, value)}/"
+                "AGENTS.md#administration-and-recovery) for subsequent releases.",
+                file=out,
+            )
+
+
 def should_publish(name, value, archive):
     info = pub_info(name)
+    initial = name == NATIVE and value == PACKAGES[NATIVE]["initial"]
     if info is None:
-        require(value == PACKAGES[NATIVE]["initial"], "Missing native package on pub.dev")
-        print(
-            "::notice::First publication requires the maintainer to publish the verified archive."
-        )
+        require(initial, "Missing native package on pub.dev")
+        first_native_notice(value, archive)
         return False
-    if not any(v["version"] == value for v in info["versions"]):
+    if not has_version(info, value):
+        require(not initial, "The native package already exists without the expected first version")
         return True
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "published.tar.gz"

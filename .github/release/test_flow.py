@@ -1,5 +1,6 @@
 """Exercise release history with isolated Git objects and no remote writes."""
 
+import hashlib
 import io
 import os
 import tarfile
@@ -318,11 +319,33 @@ class HistoryTest(unittest.TestCase):
 
     @patch("sys.stdout", new_callable=io.StringIO)
     def test_initial_native_archive_and_retry(self, output):
-        with patch.object(release, "pub_info", return_value=None):
-            self.assertFalse(release.should_publish(NATIVE, "0.1.0", None))
+        package = Path(NATIVE + ".tar.gz")
+        package.write_bytes(b"verified archive")
+        summary = Path("summary")
+        with (
+            patch.object(release, "pub_info", return_value=None),
+            patch.dict(
+                os.environ,
+                GITHUB_STEP_SUMMARY=str(summary),
+                GITHUB_SERVER_URL="https://github.com",
+                GITHUB_REPOSITORY="example/repo",
+            ),
+        ):
+            self.assertFalse(release.should_publish(NATIVE, "0.1.0", package))
             self.assertIn("First publication", output.getvalue())
+            text = summary.read_text()
+            self.assertIn(f"releases/download/{tag(NATIVE, '0.1.0')}/{package.name}", text)
+            self.assertIn(hashlib.sha256(package.read_bytes()).hexdigest(), text)
+            self.assertIn(f"dart pub publish --from-archive={package.name}", text)
             with self.assertRaises(ValueError):
                 release.should_publish(NATIVE, "0.1.1", None)
+            self.assertEqual(summary.read_text(), text)
+
+        with (
+            patch.object(release, "pub_info", return_value={"versions": [{"version": "0.0.1"}]}),
+            self.assertRaisesRegex(ValueError, "already exists"),
+        ):
+            release.should_publish(NATIVE, "0.1.0", package)
 
         def pack(path):
             with tarfile.open(path, "w:gz") as archive:
@@ -344,12 +367,14 @@ class HistoryTest(unittest.TestCase):
 
     def test_dispatch_in_order_and_stop_on_error(self):
         calls = []
+        tags = []
 
         def github(endpoint, **data):
             if endpoint.startswith("git/matching"):
                 return []
             if endpoint == "git/refs":
                 self.assertEqual(data["token"], "temporary")
+                tags.append(data["ref"])
                 return {}
             if endpoint.startswith("git/ref/"):
                 return {"object": {"sha": self.base}}
@@ -361,8 +386,11 @@ class HistoryTest(unittest.TestCase):
             return {"status": "completed", "conclusion": outcome}
 
         with (
-            patch.object(release, "approved", return_value={MAIN: "2.2.0", NATIVE: "0.1.0"}),
+            patch.object(
+                release, "approved", return_value={NATIVE: "0.1.0", MAIN: "2.2.0"}
+            ) as approved,
             patch.object(release, "api", side_effect=github),
+            patch.object(release, "pub_info") as info,
             patch.object(release.time, "sleep"),
             patch.dict(os.environ, TAG_TOKEN="temporary"),
         ):
@@ -370,7 +398,27 @@ class HistoryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 release.dispatch(self.base)
             self.assertEqual(calls, [MAIN])
+            info.assert_not_called()
             calls.clear()
+            tags.clear()
             outcome = "success"
+            previous = {"versions": [{"version": "2.1.0"}]}
+            info.return_value = previous
+            with self.assertRaisesRegex(TimeoutError, "2.2.0"):
+                release.dispatch(self.base)
+            self.assertEqual(calls, [MAIN])
+            self.assertEqual(tags, ["refs/tags/v2.2.0"])
+            calls.clear()
+            tags.clear()
+            info.reset_mock()
+            info.side_effect = [previous, {"versions": [{"version": "2.2.0"}]}]
             release.dispatch(self.base)
             self.assertEqual(calls, [MAIN, NATIVE])
+            self.assertEqual([c.args for c in info.call_args_list], [(MAIN,), (MAIN,)])
+            for package in (MAIN, NATIVE):
+                calls.clear()
+                info.reset_mock()
+                approved.return_value = {package: "2.3.0"}
+                release.dispatch(self.base)
+                self.assertEqual(calls, [package])
+                info.assert_not_called()

@@ -8,12 +8,13 @@
   startup. No optional package is required.
 - Share typed session code through `KeyAgreementSession<PublicKey, Keys>`
   and `DirectionalKeys`. Both synchronous engine APIs remain available.
-
 - Use `EcdhEngine.generate`, `X25519Engine` or `X448Engine` for elliptic-curve
   Diffie-Hellman. Add `diffie_hellman_native` to an application to enable
   these operations. The existing import and Dart 3.9 minimum stay the same.
-- Check `EcdhEngine.isAvailable` or `EcdhEngine.supports(curve)` before
-  creating a key. Unsupported operations throw `UnsupportedError`.
+- Check optional capabilities with `DhSession.supports(group)`,
+  `EcdhSession.supports(curve)` or `EcdhEngine.supports(curve)`.
+  `EcdhEngine.isAvailable` reports whether any curve is available
+  synchronously. In browsers, use `EcdhSession` for both curves.
 - Derive a single key or two directional keys. Exchange raw or RFC 8410
   public keys and optionally back up private keys in encrypted PKCS#8.
 - Read and write public key formats and encrypted envelopes in pure Dart,

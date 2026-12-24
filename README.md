@@ -59,11 +59,12 @@ to explicitly enable X25519 and X448 together. When disabling the library
 in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
 to remove the old framework.
 
-Use `build_mode` under the same settings to choose how the native library
-is supplied. This release candidate uses `source` to compile OpenSSL by
-default. Use `local` with `local_path` for offline builds or select `fetch`
-for a published binary. Set `release_base_url` for an HTTPS mirror.
-Native builds need no runtime download.
+On compatible native targets the build downloads and verifies one
+[OpenSSL library](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r1)
+per target. The app needs no runtime download. To change how the build
+obtains the library, set `build_mode` under the same settings. Use `local`
+with `local_path` for offline builds, `source` to compile OpenSSL or
+`fetch` with `release_base_url` for an HTTPS mirror.
 
 ## Choosing an engine or a session
 

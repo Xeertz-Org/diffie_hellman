@@ -10,8 +10,9 @@
 - Supply a matched WebAssembly module and worker for `EcdhSession`. Add the
   matching assets explicitly in Flutter web or copy them with
   `dart run diffie_hellman_native:web` in a Dart web app.
-- Select `build_mode: source`, `local` or `fetch` independently of features.
-  Verify the size and SHA-256 digest of each prebuilt file, including cached
+- Fetch one verified library per compatible native target by default.
+  Select `build_mode: local` for offline use or `source` to compile OpenSSL.
+  Verify the size and SHA-256 digest of prebuilt files, including cached
   downloads and copies from an HTTPS mirror.
 - Distribute `libcrypto-<target>` binaries, the ECDH browser worker, the
   WebAssembly module and redistribution notices with checksums under

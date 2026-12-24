@@ -3,10 +3,6 @@ param([Parameter(Mandatory)][ValidateSet('x64', 'arm64')][string]$Architecture)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-& "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $Architecture -HostArch $Architecture -SkipAutomaticLocation
-
 if ($Architecture -eq 'x64') {
     $version = '3.02'
     $archive = Join-Path $env:RUNNER_TEMP 'nasm.zip'
@@ -23,9 +19,16 @@ if ($Architecture -eq 'x64') {
 
 dart --version
 perl -v
-Get-Command cl.exe, link.exe, nmake.exe, dumpbin.exe, openssl.exe
+
+@"
+
+hooks:
+  user_defines:
+    diffie_hellman_native:
+      build_mode: source
+"@ | Add-Content pubspec.yaml
 dart pub get
-dart --packages=.dart_tool/package_config.json tool/build_native.dart "windows-$Architecture" build/candidate
-$dll = "build/candidate/libcrypto-windows-$Architecture.dll"
-dumpbin /nologo /dependents $dll
-dumpbin /nologo /headers $dll | Select-String 'machine|DLL characteristics'
+dart run example/example.dart
+dart run example/persistence.dart
+dart build cli --output=build/cli --target=example/example.dart
+./build/cli/bundle/bin/example.exe

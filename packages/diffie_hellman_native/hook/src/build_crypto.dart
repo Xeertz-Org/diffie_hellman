@@ -34,7 +34,6 @@ const _options = [
   'no-sm2',
 ];
 
-final _make = Platform.isWindows ? 'nmake.exe' : 'make';
 final _makeOptions = Platform.isWindows
     ? ['/nologo', '/s']
     : ['-s', '-j${min(Platform.numberOfProcessors, 8)}'];
@@ -55,7 +54,7 @@ Future<Directory> prepareOpenSsl(
     target?.environment,
   );
   await _run(
-    _make,
+    target?.make ?? (Platform.isWindows ? 'nmake.exe' : 'make'),
     [..._makeOptions, 'build_generated'],
     source,
     target?.environment,
@@ -99,7 +98,7 @@ Future<File> buildCrypto(
   try {
     final source = await prepareOpenSsl(archive, temporary, target: target);
     await _run(
-      _make,
+      target.make,
       [..._makeOptions, 'libcrypto.$extension'],
       source,
       target.environment,

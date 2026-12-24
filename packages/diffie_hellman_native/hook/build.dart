@@ -10,6 +10,7 @@ import 'src/build_options.dart';
 import 'src/native_target.dart';
 import 'src/openssl_target.dart';
 import 'src/prebuilt.dart';
+import 'src/windows.dart';
 
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
@@ -27,14 +28,17 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     return bundlePrebuilt(input, output, platform, options);
   }
 
-  final target = OpenSslTarget.forConfig(code, platform);
+  final windows = platform.os == OS.windows
+      ? await WindowsTools.resolve(platform.arch, code.cCompiler)
+      : null;
+  final target = OpenSslTarget.forConfig(code, platform, windows: windows);
   final local = options.path;
   if (local != null) output.dependencies.add(local);
   final cache = Directory.fromUri(input.outputDirectoryShared);
   final library = await buildCrypto(target, cache, localArchive: local);
   final directory = Directory.fromUri(input.outputDirectory);
-  if (code.targetOS == OS.windows) {
-    final dll = await _linkWindows(directory, library, platform.arch);
+  if (windows != null) {
+    final dll = await windows.link(directory, library, platform.arch);
     output.assets.code.add(
       CodeAsset(
         package: input.packageName,
@@ -114,39 +118,4 @@ Future<List<String>> _linkerFlags(
     '--version-script=${file.path}',
     '-Wl,--gc-sections,-Bsymbolic,-z,defs,-z,relro,-z,now,-z,noexecstack,-s',
   ];
-}
-
-// Export the same aliases as the Unix linkers without exposing libcrypto's API.
-Future<Uri> _linkWindows(
-  Directory directory,
-  File library,
-  Architecture arch,
-) async {
-  final dll = directory.uri.resolve(OS.windows.dylibFileName(libraryName));
-  final result = await Process.run('link.exe', [
-    '/NOLOGO',
-    '/DLL',
-    '/MACHINE:${arch.name}',
-    '/OUT:${dll.toFilePath()}',
-    '/NOIMPLIB',
-    '/OPT:REF,ICF',
-    '/Brepro',
-    for (final entry in recordUseMapping.entries)
-      '/EXPORT:${entry.value}=${entry.key}',
-    library.path,
-    'libcmt.lib',
-    'kernel32.lib',
-    'advapi32.lib',
-    'crypt32.lib',
-    'ws2_32.lib',
-    'gdi32.lib',
-    'user32.lib',
-    'bcrypt.lib',
-  ], workingDirectory: directory.path);
-  if (result.exitCode != 0) {
-    throw StateError(
-      'Failed to link ${library.path}: ${result.stdout}\n${result.stderr}',
-    );
-  }
-  return dll;
 }

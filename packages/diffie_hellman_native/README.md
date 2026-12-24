@@ -388,10 +388,15 @@ new build of the same version, increment `_revision` in
 Keep `defaultDistribution` set to `Distribution.source` while preparing
 new binaries.
 
-Run `Native release candidates` on the protected default branch. The workflow
-builds all ten targets through the same hook as an application, checks their
-exports and runs the Linux tests. Download the `release-candidate` artifact
-into an empty `build/candidate` directory in this package. Record the run ID.
+Run `Native release candidates` on the protected default branch. If Apple
+silicon runners are unavailable, select **Build Apple targets on Intel Macs**.
+This changes the host for the five Apple builds. The same ten targets and
+verification steps apply. Always review the files from the chosen run.
+
+The workflow builds all ten targets through the same hook as an application,
+checks their exports and runs the Linux tests. Download the
+`release-candidate` artifact into an empty `build/candidate` directory
+in this package. Record the run ID.
 
 For a local rehearsal, build each target on a suitable host. Use a matching
 Linux host for Linux, macOS for Apple targets and `ANDROID_NDK_ROOT` for

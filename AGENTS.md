@@ -89,10 +89,13 @@ Allow workflow dispatch for this repository on the corresponding tag pattern,
 `pub-diffie_hellman_native-v{{version}}` for the optional package.
 Require the `pub-dev` environment on pub.dev and restrict the corresponding
 GitHub environment to those tag families.
-The first native publication requires the maintainer to download the
-verified GitHub Release archive and run
-`dart pub publish --from-archive=diffie_hellman_native.tar.gz` once.
-Enable automated publishing for subsequent versions after that step.
+For the first native version, wait until the main version is available on
+pub.dev. Download the native GitHub Release archive, verify its digest
+against the release asset and run
+`dart pub publish --from-archive=diffie_hellman_native.tar.gz` once with
+the maintainer account. Transfer the package to the verified `xeertz.com`
+publisher from its Admin tab. Enable automated publishing for subsequent
+versions using the native tag pattern above. Never publish a preview.
 
 For a preview run **Check or publish a Dart package** with publishing off.
 After a failure, inspect the existing run first. Retry **Release approved

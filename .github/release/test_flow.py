@@ -1,5 +1,6 @@
 """Exercise release history with isolated Git objects and no remote writes."""
 
+import io
 import os
 import tarfile
 import tempfile
@@ -46,6 +47,47 @@ class PolicyTest(unittest.TestCase):
                 os.environ.update(GITHUB_REF=env["GITHUB_REF"], GITHUB_REF_PROTECTED="false")
                 with self.assertRaises(ValueError):
                     release.select("head", MAIN)
+
+    def test_release_points_to_the_reviewed_tag(self):
+        ref = tag(MAIN, "2.2.0")
+        # GitHub can report the default branch when the tag was already created.
+        metadata = {
+            "target_commitish": "master",
+            "tag_name": ref,
+            "immutable": True,
+            "draft": False,
+            "prerelease": False,
+            "assets": [{"name": MAIN + ".tar.gz", "state": "uploaded", "digest": "expected"}],
+        }
+
+        def api(endpoint):
+            if endpoint == "git/ref/tags/" + ref:
+                return {"object": {"sha": remote}}
+            self.assertEqual(endpoint, "releases/tags/" + ref)
+            return metadata
+
+        with patch.object(release, "api", side_effect=api):
+            remote = "reviewed"
+            self.assertEqual(
+                release.release_asset(ref, remote, MAIN + ".tar.gz")["digest"], "expected"
+            )
+            for key, bad in [
+                ("tag_name", "v2.2.1"),
+                ("immutable", False),
+                ("draft", True),
+                ("prerelease", True),
+                ("assets", []),
+                ("assets", [{"name": "other", "state": "uploaded"}]),
+            ]:
+                with (
+                    self.subTest(key=key),
+                    patch.dict(metadata, {key: bad}),
+                    self.assertRaises(ValueError),
+                ):
+                    release.release_asset(ref, remote, MAIN + ".tar.gz")
+            remote = "other"
+            with self.assertRaises(ValueError):
+                release.release_asset(ref, "reviewed", MAIN + ".tar.gz")
 
     def test_title_levels(self):
         for level, types in enumerate(
@@ -245,9 +287,11 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.dispatch(self.source)
 
-    def test_initial_native_archive_and_retry(self):
+    @patch("sys.stdout", new_callable=io.StringIO)
+    def test_initial_native_archive_and_retry(self, output):
         with patch.object(release, "pub_info", return_value=None):
             self.assertFalse(release.should_publish(NATIVE, "0.1.0", None))
+            self.assertIn("First publication", output.getvalue())
             with self.assertRaises(ValueError):
                 release.should_publish(NATIVE, "0.1.1", None)
 
@@ -267,6 +311,7 @@ class HistoryTest(unittest.TestCase):
             Path("pubspec.yaml").write_text("different")
             with self.assertRaises(ValueError):
                 release.should_publish(MAIN, "2.2.0", "package.tar.gz")
+            self.assertIn("Already published and verified", output.getvalue())
 
     def test_dispatch_in_order_and_stop_on_error(self):
         calls = []

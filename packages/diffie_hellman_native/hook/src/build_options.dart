@@ -4,7 +4,7 @@ import 'package:hooks/hooks.dart';
 
 enum Distribution { source, fetch, local }
 
-const defaultDistribution = Distribution.fetch;
+const defaultDistribution = Distribution.source;
 const _prefix = 'hooks.user_defines.diffie_hellman_native';
 
 final class BuildOptions {

@@ -79,18 +79,18 @@ There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `source` (default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-The default downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/diffie_hellman_native-v0.1.0)
-at build time. When the deployment version or sanitizer needs a custom
-build, the hook selects `source` unless a mode is explicit. Flutter still
-needs the tools for building and signing the app.
+The `fetch` mode downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
+at build time once the release is available. While preparing the release,
+the hook builds from source by default. Flutter still needs the tools for
+building and signing the app.
 
 #### Use local binaries
 
-Extract the release files into a directory. The hook selects one file
+Download the release files into a directory. The hook selects one file
 per target. For a single target, `local_path` can also point to the file
 itself. Paths are relative to the application or workspace pubspec.
 
@@ -105,16 +105,20 @@ hooks:
 
 | Target | File names in the directory | Prebuilt minimum |
 |---|---|---|
-| Android | `libdiffie_hellman_native-android-{arm,arm64,x64}.so` | Android API level 21 |
-| iOS device | `libdiffie_hellman_native-ios-arm64.dylib` | iOS 12 |
-| iOS simulator | `libdiffie_hellman_native-ios-simulator-{arm64,x64}.dylib` | iOS 14 for arm64, iOS 12 for x64 |
-| Linux | `libdiffie_hellman_native-linux-{arm64,x64}.so` | GNU C Library (glibc) 2.34 |
-| macOS | `libdiffie_hellman_native-macos-{arm64,x64}.dylib` | macOS 11 |
+| Android | `libcrypto-android-{arm,arm64,x64}.so` | Android API level 21 |
+| iOS device | `libcrypto-ios-arm64.dylib` | iOS 12 |
+| iOS simulator | `libcrypto-ios-simulator-{arm64,x64}.dylib` | iOS 14 for arm64, iOS 12 for x64 |
+| Linux | `libcrypto-linux-{arm64,x64}.so` | GNU C Library (glibc) 2.34 |
+| macOS | `libcrypto-macos-{arm64,x64}.dylib` | macOS 11 |
 
-Braces list alternatives. Use the actual release names. Linux builds for older
-glibc versions or other C libraries must select `source` explicitly. The hook
-cannot determine the C library on the end user's device. For targets with a
-compiler sanitizer enabled, select `source`.
+Braces list alternatives. Use the actual release names. The hook bundles the
+chosen file as `libdiffie_hellman_native.so` or `libdiffie_hellman_native.dylib`
+so it can coexist with other libraries. These binaries expose only the
+package's versioned symbols. They cannot replace a system `libcrypto`.
+
+Linux builds for older glibc versions or other C libraries must select
+`source` explicitly. The hook cannot determine the C library on the end user's
+device. For targets with a compiler sanitizer enabled, select `source`.
 
 #### Fetch a verified binary
 
@@ -127,7 +131,7 @@ hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/diffie_hellman_native-v0.1.0/
+      release_base_url: https://artifacts.example.org/libcrypto-4.1.1-r1/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -377,6 +381,13 @@ tests and platform builds after an update.
 
 ### Prepare a binary release
 
+Binary tags follow `libcrypto-<OpenSSL version>-r<revision>`, independently
+of the Dart package version. Start with `r1` for each OpenSSL version. For a
+new build of the same version, increment `_revision` in
+`tool/prepare_release.dart`. Reuse the same release for Dart-only changes.
+Keep `defaultDistribution` set to `Distribution.source` while preparing
+new binaries.
+
 Run `Native release candidates` on the protected default branch. The workflow
 builds all ten targets through the same hook as an application, checks their
 exports and runs the Linux tests. Download the `release-candidate` artifact
@@ -415,7 +426,9 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    candidate. Keep the same run ID. If any other files changed, build and
    review a new candidate.
 3. Run `Prepare native release` from the default branch with that ID.
-   Review the checksums before approving the draft. The write job uploads
+   Review the generated title, notes and checksums in the workflow summary.
+   The notes identify the builder and link the official source release,
+   build run, checksums and verification instructions. The write job uploads
    the ten individual libraries, `SHA256SUMS` and both licenses. It leaves
    the proposal out of the release.
 4. From a clean checkout of the reviewed revision, run the following at
@@ -426,8 +439,8 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
 
 ```sh
 (cd packages/diffie_hellman_native && dart pub get)
-bash .github/scripts/native-release.sh --check diffie_hellman_native-v0.1.0
-bash .github/scripts/native-release.sh --publish diffie_hellman_native-v0.1.0
+bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r1
+bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r1
 ```
 
 Publication checks all 13 attachments again, verifies the GitHub release
@@ -439,11 +452,11 @@ only the verification. If it still fails, inspect the published release
 and run the read-only check.
 
 ```sh
-bash .github/scripts/native-release.sh --verify diffie_hellman_native-v0.1.0
+bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r1
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new
-version. After successful verification, set `defaultDistribution` to
+binary tag. After successful verification, set `defaultDistribution` to
 `Distribution.fetch` in `hook/src/build_options.dart`, update the installation
 notes and changelog, and rerun the tests and package checks.
 
@@ -492,3 +505,6 @@ binary release tag never triggers a Dart publication.
 The Dart package uses the [BSD 3-Clause License](LICENSE).
 OpenSSL is distributed under the [Apache License 2.0](third_party/openssl/LICENSE.txt).
 Include both licenses when distributing a binary that contains OpenSSL.
+
+**OpenSSL** is a registered trademark of the OpenSSL Software Foundation.
+This project is not affiliated with or endorsed by the **OpenSSL** Project.

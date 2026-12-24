@@ -6,15 +6,17 @@ fail() { echo "$*" >&2; exit 1; }
 
 case "${1:-}" in
   --check|--publish|--verify|--verify-pub) ;;
-  *) fail "Usage: $0 --check|--publish|--verify|--verify-pub <native release tag>" ;;
+  *) fail "Usage: $0 --check|--publish|--verify <native release tag> | --verify-pub" ;;
 esac
-[[ $# == 2 && $2 =~ ^diffie_hellman_native-v[0-9][0-9a-zA-Z.-]*$ ]] || fail 'Expected a native release tag.'
 mode=$1
-tag=$2
 repo=Xeertz-Org/diffie_hellman
 root=$(git rev-parse --show-toplevel)
 cd "$root/packages/diffie_hellman_native"
 tool=(dart --packages=.dart_tool/package_config.json)
+tag=$("${tool[@]}" tool/prepare_release.dart --tag)
+if [[ $mode != --verify-pub || $# != 1 ]]; then
+  [[ $# == 2 && $2 == "$tag" ]] || fail "Expected the native release tag $tag."
+fi
 
 require_immutable() {
   # GitHub requires administrative read access. Keep it out of Actions.

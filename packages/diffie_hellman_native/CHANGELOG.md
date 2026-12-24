@@ -9,6 +9,7 @@
   even when the dependency is transitive.
 - Select `build_mode: source`, `local` or `fetch` independently of features.
   Verify the size and SHA-256 digest of each prebuilt file, including cached
-  downloads and copies from an HTTPS mirror. Compatible targets use
-  `fetch` by default.
+  downloads and copies from an HTTPS mirror.
+- Distribute `libcrypto-<target>` binaries with independent release tags
+  and links to the official source, build and checksums.
 - Export only the versioned functions required by the Dart bindings.

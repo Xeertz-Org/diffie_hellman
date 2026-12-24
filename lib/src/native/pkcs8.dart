@@ -9,13 +9,9 @@ import 'package:ffi/ffi.dart';
 
 /// OpenSSL owns the plaintext PKCS#8 structure for the duration of one call.
 abstract final class Pkcs8 {
-  static const _maxPasswordLength = 1024;
-
   static Pointer<Char> _password(Arena arena, Uint8List password) {
+    EcdhEncryptedPrivateKeyCodec.checkPassword(password);
     final length = password.length;
-    if (length == 0 || length > _maxPasswordLength) {
-      throw ArgumentError('Expected 1..$_maxPasswordLength bytes', 'password');
-    }
     final copy = arena.secret(length);
     copy.cast<Uint8>().asTypedList(length).setAll(0, password);
     return copy.cast();

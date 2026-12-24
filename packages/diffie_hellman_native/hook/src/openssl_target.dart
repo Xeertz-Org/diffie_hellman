@@ -17,6 +17,38 @@ final class OpenSslTarget {
     this.make = 'make',
   ]);
 
+  // Emscripten uses OpenSSL's generic 32-bit C path. Its getentropy
+  // implementation draws randomness from the browser's crypto.getRandomValues.
+  static const wasm = OpenSslTarget._(
+    [
+      'linux-generic32',
+      'no-asm',
+      'no-threads',
+      'no-engine',
+      'no-sock',
+      'no-dgram',
+      'no-ssl',
+      'no-ui-console',
+      'no-secure-memory',
+      'no-afalgeng',
+      'no-stdio',
+      '--with-rand-seed=getrandom',
+      '-Oz',
+      '-flto',
+      '-fvisibility=hidden',
+      '-ffunction-sections',
+      '-fdata-sections',
+    ],
+    {
+      'CC': 'emcc',
+      'CXX': 'em++',
+      'AR': 'emar',
+      'RANLIB': 'emranlib',
+      'NM': 'emnm',
+      'SOURCE_DATE_EPOCH': '0',
+    },
+  );
+
   static OpenSslTarget forConfig(
     CodeConfig code,
     NativeTarget target, {

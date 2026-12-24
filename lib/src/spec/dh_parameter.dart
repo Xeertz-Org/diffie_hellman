@@ -100,6 +100,29 @@ final class DhParameter extends Equatable {
   @internal
   late final DhParameter forKeyAgreement = _validateForAgreement();
 
+  /// Resolves an imported pair's domain without running primality checks.
+  /// The engine must still validate the domain and the declared length of x.
+  @internal
+  DhParameter forKeyPair(DhParameter public) {
+    if (!isCompatibleWith(public)) {
+      throw ArgumentError('The keys must use the same domain');
+    }
+    final order = q ?? public.q;
+    final known = findKnownParameters(p, g);
+    // 1.x recorded q.bitLength for RFC 5114 keys. Keep the original length
+    // for checking x, then use the full subgroup interval for future keys.
+    if (known != null &&
+        known.l == null &&
+        l == known.q!.bitLength &&
+        (order == null || order == known.q)) {
+      return known;
+    }
+    if (q == null && order != null) {
+      return DhParameter.predefined(p: p, g: g, l: l, q: order);
+    }
+    return this;
+  }
+
   /// Compares the mathematical domain. An omitted order uses the local domain.
   @internal
   bool isCompatibleWith(DhParameter peer) =>

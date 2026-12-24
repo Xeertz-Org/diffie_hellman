@@ -1,10 +1,15 @@
 # Diffie-Hellman for Dart
 
 Use [16 named finite-field groups](#named-groups) in pure Dart or add the
-optional native library for [X25519 and X448](#x25519-and-x448). Both engines
+optional OpenSSL package for [X25519 and X448](#x25519-and-x448) on native
+platforms and [in browsers](#asynchronous-sessions). Both families
 derive one application key or separate keys for sending and receiving with
 HKDF-SHA256. Both implement classical Diffie-Hellman and provide no
 post-quantum protection.
+
+> **On the web**, finite-field agreement works with either `DhPkcs3Engine`
+> or `DhSession`. X25519 and X448 require `EcdhSession`. See
+> [when to choose an engine or a session](#choosing-an-engine-or-a-session).
 
 > **Upgrading from 1.x?** The PEM format changed in 2.0.0. You can
 > [keep your key pair](#upgrading-from-1x) and
@@ -21,10 +26,12 @@ dependencies:
   diffie_hellman: ^2.2.0
 ```
 
-For elliptic-curve Diffie-Hellman (ECDH), add the native package to the
+For elliptic-curve Diffie-Hellman (ECDH), add the optional package to the
 application too. Use Dart 3.13 or later in the 3.x series. The
 [native package](https://pub.dev/packages/diffie_hellman_native#choose-how-to-obtain-openssl)
-can compile OpenSSL from source or bundle a verified prebuilt library.
+can compile OpenSSL or bundle a verified prebuilt library. Web apps use
+the [browser files](https://pub.dev/packages/diffie_hellman_native#browser-setup)
+included in the optional package.
 
 ```yaml
 dependencies:
@@ -35,8 +42,8 @@ dependencies:
 Run `dart pub get` or `flutter pub get`. In either case, import just
 `package:diffie_hellman/diffie_hellman.dart`.
 
-The native package enables both curves by default. If another dependency
-brings it in and your app only needs finite-field groups, put this in the
+Native builds enable both curves by default. To skip the native library in
+a browser-only app or when a dependency brings it in unused, put this in the
 app's `pubspec.yaml` (the workspace root for a Pub workspace) and rebuild.
 
 ```yaml
@@ -46,8 +53,8 @@ hooks:
       features: []
 ```
 
-This skips the OpenSSL download, compilation and bundling for the whole app.
-The dependency still requires Dart 3.13 or later. Use `features: [ecdh]`
+This disables native OpenSSL for the whole app. Browser assets are selected
+separately. The package still requires Dart 3.13 or later. Use `features: [ecdh]`
 to explicitly enable X25519 and X448 together. When disabling the library
 in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
 to remove the old framework.
@@ -57,13 +64,153 @@ is supplied. The default `fetch` downloads and verifies a library for each
 published target at build time. Until the Windows binaries are published,
 Windows uses `source` by default. Set `release_base_url` for an HTTPS mirror,
 use `local` with `local_path` for offline builds or choose `source` to compile
-OpenSSL. The app needs no runtime download.
+OpenSSL. Native builds need no runtime download.
 
-| Capability | Main package alone | With the native library |
+## Choosing an engine or a session
+
+The same algorithm, keys, salt, labels and output length give the same
+derived bytes through either interface. The difference is where the work
+runs and who owns the key pair.
+
+| Key agreement | Android, iOS, Linux, macOS, Windows | Browser |
 | --- | --- | --- |
-| Finite-field groups and keys | All platforms | All platforms |
-| Read and write ECDH public keys and encrypted envelopes | All platforms | All platforms |
-| ECDH key generation, agreement and private key import or export | Unavailable | Android, iOS, Linux, macOS and Windows on supported architectures |
+| Finite fields, synchronous | `DhPkcs3Engine` | `DhPkcs3Engine`, no extra files |
+| Finite fields, asynchronous | `DhSession` | `DhSession` with [`dh.mjs`](#browser-setup-for-finite-fields) |
+| X25519 and X448, synchronous | `EcdhEngine` | Unavailable |
+| X25519 and X448, asynchronous | `EcdhSession` | `EcdhSession` with [the worker and WebAssembly module](https://pub.dev/packages/diffie_hellman_native#browser-setup) |
+
+Both elliptic-curve rows require `diffie_hellman_native` on a
+[supported target](https://pub.dev/packages/diffie_hellman_native#use-local-binaries).
+Reading and writing public keys and encrypted envelopes works everywhere
+with the main package alone.
+
+### Recommended practices
+
+- **Use an engine** for a command-line tool or an isolate you already
+  manage when blocking is acceptable. A call to `engine.deriveKey(...)`
+  computes the result on the caller, avoiding worker startup and messages.
+- **Use a session** on a user interface, for expensive password operations
+  or for shared native and web code. `await session.deriveKey(...)` lets the
+  caller handle other events while a Dart isolate or Web Worker computes.
+  Adding `await` to a synchronous call does not move it off the caller.
+- **Keep one session per local key pair** for as long as the protocol permits.
+  Sessions in the same isolate, family and configuration share a worker
+  and queue requests. Opening more sessions does not guarantee parallelism.
+  Always `await session.dispose()` in `finally`. For `EcdhEngine`, call
+  `engine.dispose()` synchronously. `DhPkcs3Engine` needs no disposal.
+- **Choose the key format first** if a protocol needs persistence or raw
+  output. Only `DhPkcs3Engine` exposes the raw finite-field shared secret.
+  X25519 and X448 offer derived keys and optional encrypted private backups.
+
+### Checking availability
+
+When the protocol requires a particular group or curve, open it directly
+and handle any failure. Use `supports` to decide whether to offer an optional
+choice. The check creates no key pair and cannot guarantee a later open.
+Never silently switch algorithms if a required one is unavailable.
+
+| Check | What it tells you |
+| --- | --- |
+| `EcdhEngine.isAvailable` | At least one curve is available for synchronous native calls. |
+| `EcdhEngine.supports(curve)` | That specific curve is available synchronously. Both engine checks return false in browsers. |
+| `await DhSession.supports(group, webAssets: dhFiles)` | The modular worker can start or be reused and has secure randomness. All named groups share this check. |
+| `await EcdhSession.supports(curve, webAssets: ecFiles)` | The native library supports this curve, or the browser worker can load it. |
+
+Omit `webAssets` on native platforms. In browsers the two session checks
+can load the supplied files. With no files they return false, and invalid
+asset addresses can throw `ArgumentError`. Keep these checks out of widget
+build methods and request loops. A positive result says nothing about
+the suitability of a group for a protocol or the identity of the peer.
+
+### Using either session
+
+| Operation | Finite fields | Elliptic curves |
+| --- | --- | --- |
+| Generate a pair | `await DhSession.generate(group, webAssets: dhFiles)` | `await EcdhSession.generate(curve, webAssets: ecFiles)` |
+| Import | `DhSession.fromKeyPair` | `EcdhSession.fromPrivateKeyBytes`, `EcdhSession.fromEncryptedPrivateKey` |
+| Public key | `DhPublicKey` | `EcdhPublicKey` |
+| Directional result | `DhDirectionalKeys` | `EcdhDirectionalKeys` |
+
+Both sessions extend `KeyAgreementSession<PublicKey, Keys>`. Exchange and
+authenticate `publicKey`, then await `deriveKey` or `deriveDirectionalKeys`.
+Both directional results implement `DirectionalKeys` with `send` and `receive`.
+The [complete example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/example/session.dart) uses one generic function for
+either family. Each protocol must agree on one group or curve and its
+derivation context.
+
+### Finite-field sessions
+
+```dart
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:diffie_hellman/diffie_hellman.dart';
+
+Future<Uint8List> agreeModular(
+  DhGroup group,
+  Future<DhPublicKey> Function(DhPublicKey) exchangeAndAuthenticate,
+  Uint8List sessionSalt, {
+  DhWebAssets? webAssets,
+}) async {
+  final local = await DhSession.generate(group, webAssets: webAssets);
+  try {
+    final peer = await exchangeAndAuthenticate(local.publicKey);
+    return await local.deriveKey(
+      peer,
+      salt: sessionSalt,
+      info: utf8.encode('example/v1/session'),
+    );
+  } finally {
+    await local.dispose();
+  }
+}
+```
+
+Use `DhSession.fromParameter` to validate a trusted custom group in the
+worker. For persistence, manage the original pair separately and use
+`DhSession.fromKeyPair`. A generated session exposes no private exponent.
+Disposal releases references. Dart integers cannot be reliably erased.
+
+### Browser setup for finite fields
+
+The synchronous engine needs no web files. For `DhSession`, serve the
+packaged worker from your application's own origin in a secure context.
+The single file contains two builds of the same Dart code. It uses
+WebAssembly with garbage collection (WasmGC) when supported and JavaScript
+when WebAssembly is unavailable or blocked by the browser's script policy.
+The choice is made once at startup, before keys are created. No extra files
+or OpenSSL are required. In browsers, opening either session without
+explicit assets throws `UnsupportedError`.
+
+For Dart web, copy the worker into a new directory and serve it as JavaScript.
+
+```sh
+dart run diffie_hellman:web web/dh
+```
+
+To skip the host's native build hooks in a mixed application, use
+`dart --packages=.dart_tool/package_config.json package:diffie_hellman/install_web.dart web/dh`.
+Pass `DhWebAssets.fromBase(Uri.base.resolve('dh/'))` for a page next to that
+directory. For nested routes, resolve against the deployment base.
+
+For Flutter, include only the web asset in your app's `pubspec.yaml`.
+
+```yaml
+flutter:
+  assets:
+    - path: packages/diffie_hellman/assets/dh.mjs
+      platforms: [web]
+```
+
+After binding initialization, pass `DhWebAssets.flutter(ui.assetManager.getAssetUrl,
+base: Uri.parse(web.document.baseURI))` in your web entry point, using
+`dart:ui_web` as `ui` and `package:web/web.dart` as `web`. This also resolves
+content-hashed names. Deploy the worker together with its matching client.
+Allow same-origin module workers in your content security policy. Treat
+the worker as trusted application code and never accept its URL from a peer.
+For a source rebuild in the repository, run
+`bash .github/scripts/dh-worker.sh --check` with Dart 3.14.5. This compiler
+pin applies only to rebuilding the distributed file.
 
 ## Derive a shared key
 
@@ -132,11 +279,56 @@ print(base64Encode(bobKeys.send) == base64Encode(aliceKeys.receive)); // true
 
 ## X25519 and X448
 
-Select the curve required by your protocol. `EcdhEngine.isAvailable` reports
-whether this build supports any curve. Use `EcdhEngine.supports(curve)` to
-check a particular curve. A missing or incompatible library or a web build
-leaves ECDH unavailable. Creating an engine for an unavailable
-curve throws `UnsupportedError`. No other algorithm is selected automatically.
+Select the curve required by your protocol. Both interfaces use the same
+public keys, derivation and encrypted backups. Neither switches algorithms
+when a curve is unavailable.
+
+### Asynchronous sessions
+
+Use `EcdhSession` for shared application code or to keep password operations
+off the main thread. The private key belongs to a background Dart isolate
+on native platforms and a dedicated worker in a browser. Supply
+[`webAssets` for a browser](https://pub.dev/packages/diffie_hellman_native#browser-setup).
+Omit them on native platforms.
+
+```dart
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:diffie_hellman/diffie_hellman.dart';
+
+Future<Uint8List> agreeAsync(
+  EcdhCurve curve,
+  Future<EcdhPublicKey> Function(EcdhPublicKey) exchangeAndAuthenticate,
+  Uint8List sessionSalt, {
+  EcdhWebAssets? webAssets,
+}) async {
+  final local = await EcdhSession.generate(curve, webAssets: webAssets);
+  try {
+    final peer = await exchangeAndAuthenticate(local.publicKey);
+    return await local.deriveKey(
+      peer,
+      salt: sessionSalt,
+      info: utf8.encode('example/v1/session'),
+    );
+  } finally {
+    await local.dispose();
+  }
+}
+```
+
+Await `fromPrivateKeyBytes`, `fromEncryptedPrivateKey`, `deriveDirectionalKeys`
+and `exportEncryptedPrivateKey` in the same way. Keep sessions in their
+creating isolate. Disposal rejects new work and waits for submitted requests.
+A stopped worker invalidates all its sessions. Start a fresh authenticated
+exchange or restore a trusted backup.
+
+### Synchronous native engines
+
+`EcdhEngine.isAvailable` reports whether a native build supports any curve.
+Use `EcdhEngine.supports(curve)` to check a particular curve. In browser
+applications these checks return false. Creating an unavailable engine
+throws `UnsupportedError`.
 
 ```dart
 import 'dart:convert';
@@ -184,7 +376,7 @@ Keep the engine in one isolate. Public keys remain usable after disposal.
   Store the encrypted PKCS#8 file with integrity protection and the password
   separately. Restore with `EcdhEngine.fromEncryptedPrivateKey` and a trusted
   **local** public key. See the [backup profile and example](https://pub.dev/packages/diffie_hellman_native#optional-encrypted-backups)
-  before storing keys. Password operations are synchronous and expensive.
+  before storing keys. Password operations on `EcdhEngine` block the caller.
 - For command-line apps with native assets, use `dart build cli` and ship the
   entire bundle. Flutter packages the library with the app.
 
@@ -330,8 +522,9 @@ and leave enough distinct exponents below `q`.
 
 ## Licenses
 
-The package uses the [BSD 3-Clause License](LICENSE). The bindings generated
-from OpenSSL headers carry the [Apache License 2.0](third_party/openssl/LICENSE.txt).
+The package uses the [BSD 3-Clause License](https://github.com/Xeertz-Org/diffie_hellman/blob/master/LICENSE). The bindings generated
+from OpenSSL headers carry the [Apache License 2.0](https://github.com/Xeertz-Org/diffie_hellman/blob/master/third_party/openssl/LICENSE.txt).
+The finite-field web worker includes [Dart distribution notices](https://github.com/Xeertz-Org/diffie_hellman/blob/master/third_party/web/NOTICE.txt).
 Include the relevant notices when distributing your application.
 
 [API documentation](https://pub.dev/documentation/diffie_hellman/latest/) ·

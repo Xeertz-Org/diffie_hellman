@@ -1,5 +1,5 @@
 name: diffie_hellman_native
-description: Optional OpenSSL native library for X25519 and X448 in diffie_hellman. Builds libcrypto for Android, iOS, Linux, macOS and Windows.
+description: Optional OpenSSL for X25519 and X448 in diffie_hellman. Native libcrypto on Android, iOS, Linux, macOS and Windows, and WebAssembly for browsers.
 version: 0.1.0
 repository: https://github.com/Xeertz-Org/diffie_hellman/tree/master/packages/diffie_hellman_native
 topics:
@@ -16,6 +16,7 @@ platforms:
   ios:
   linux:
   macos:
+  web:
   windows:
 
 dependencies:

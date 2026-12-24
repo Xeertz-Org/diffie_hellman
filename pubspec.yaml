@@ -1,5 +1,5 @@
 name: diffie_hellman
-description: Diffie-Hellman with 16 finite-field groups in pure Dart, optional native X25519 and X448, key import and export, and HKDF-SHA256.
+description: Diffie-Hellman with 16 finite-field groups in pure Dart, optional X25519 and X448 on native and web, key import and export, and HKDF-SHA256.
 version: 2.2.0
 repository: https://github.com/Xeertz-Org/diffie_hellman
 homepage: https://pub.dev/packages/diffie_hellman
@@ -17,6 +17,7 @@ dependencies:
   asn1lib: ^1.6.9
   crypto: ^3.0.8
   ffi: ^2.2.0
+  web: ^1.1.1
 
 dev_dependencies:
   # Older test compilers look for a snapshot removed from the Dart SDK.

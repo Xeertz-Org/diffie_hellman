@@ -19,10 +19,14 @@ cd "$root"
 if [[ -z $suffix ]]; then
   changes=$(git status --porcelain --untracked-files=all)
   [[ -z $changes ]] || { echo 'Release requires a clean checkout.' >&2; exit 1; }
-  if [[ $package != . ]]; then
-    (cd "$package" && dart pub get)
+fi
+
+if [[ $package != . ]]; then
+  (cd "$package" && dart pub get)
+  if [[ -z $suffix ]]; then
     bash .github/scripts/native-release.sh --verify-pub
   fi
+  (cd "$package" && dart --packages=.dart_tool/package_config.json tool/build_web.dart --verify)
 fi
 
 stage=$(mktemp -d)
@@ -33,15 +37,18 @@ trap 'rm -rf "$stage"' EXIT
 export COPYFILE_DISABLE=1
 git ls-files --cached --others --exclude-standard -z -- \
   .pubignore pubspec.yaml CHANGELOG.md LICENSE README.md analysis_options.yaml \
-  lib test example tool third_party packages/diffie_hellman_native |
+  bin lib test example tool third_party packages/diffie_hellman_native |
   tar -cf - --null -T - | tar -xf - -C "$stage"
 
 # Compare against the actual source tree, independent of Pub's ignore rules.
 cd "$package"
 git ls-files --cached --others --exclude-standard -- \
   CHANGELOG.md LICENSE README.md analysis_options.yaml pubspec.yaml \
-  third_party/openssl/LICENSE.txt 'lib/*.dart' 'example/*.dart' \
-  'test/*.dart' 'hook/*.dart' 'tool/*.dart' | LC_ALL=C sort > "$stage/expected"
+  third_party/openssl/LICENSE.txt third_party/web/NOTICE.txt \
+  lib/assets/dh.mjs lib/assets/crypto.wasm lib/assets/runtime.mjs bin/web.dart \
+  'lib/*.dart' 'example/*.dart' \
+  'test/*.dart' test/fixtures/faulty_worker.mjs \
+  'hook/*.dart' 'tool/*.dart' | LC_ALL=C sort > "$stage/expected"
 cd "$stage/$package"
 if [[ -z $suffix && $package != . ]]; then
   # Resolve the main package from Pub before shipping the native package.

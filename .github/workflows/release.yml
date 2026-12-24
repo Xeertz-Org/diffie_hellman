@@ -20,13 +20,22 @@ jobs:
     permissions:
       contents: write
       actions: write
+      id-token: write
       pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Obtain a short-lived token for protected tag creation
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          permission-contents: write
       - name: Verify the approved merge and release packages in dependency order
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_TOKEN: ${{ steps.app.outputs.token }}
         run: python3 .github/release/release.py dispatch

@@ -47,7 +47,7 @@ def dispatch(sha):
         ref = tag(name, value)
         refs = api(f"git/matching-refs/tags/{ref}")
         if not any(item["ref"] == "refs/tags/" + ref for item in refs):
-            api("git/refs", ref="refs/tags/" + ref, sha=sha)
+            api("git/refs", ref="refs/tags/" + ref, sha=sha, token=os.environ.get("TAG_TOKEN"))
         require(api("git/ref/tags/" + ref)["object"]["sha"] == sha, "Tag already used")
         run = api(
             "actions/workflows/pub-publish.yml/dispatches",

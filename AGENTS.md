@@ -68,15 +68,27 @@ examples, documentation, reproducible workers and package previews.
 
 ## Administration and recovery
 
-For automatic proposal creation, install a repository-scoped GitHub App
-with contents and pull requests write permissions. Restrict its identity
-trust to this repository's protected release preparation workflow. Set the
-repository variable `RELEASE_APP_CLIENT_ID`. Keep credentials out of Git.
+For automatic proposal creation, install a private organization GitHub App
+on this repository only. Grant contents and pull requests write permissions.
+Use GitHub workload federation with one policy per workflow and protected
+branch. Allow only push and workflow dispatch for these combinations.
+
+| Workflow | Branches |
+| --- | --- |
+| `.github/workflows/release-pr.yml` | `dev`, `master` |
+| `.github/workflows/release.yml` | `master` |
+
+Set the repository variable `RELEASE_APP_CLIENT_ID`. Restrict creation of
+both Dart tag families to the App with a separate ruleset. Never grant the
+App a bypass for branch updates, tag changes or deletion. The package
+workflow uses its own short-lived identity. Keep credentials out of Git.
 
 Configure automated publishing in each pub.dev package's Admin tab.
 Allow workflow dispatch for this repository on the corresponding tag pattern,
-`pub-diffie_hellman-v{{version}}` or `pub-diffie_hellman_native-v{{version}}`.
-Restrict the GitHub `pub-dev` environment to those tag families.
+`v{{version}}` for the main package (for example `v2.2.0`) and
+`pub-diffie_hellman_native-v{{version}}` for the optional package.
+Require the `pub-dev` environment on pub.dev and restrict the corresponding
+GitHub environment to those tag families.
 The first native publication requires the maintainer to download the
 verified GitHub Release archive and run
 `dart pub publish --from-archive=diffie_hellman_native.tar.gz` once.

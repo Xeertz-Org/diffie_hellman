@@ -146,6 +146,35 @@ class PolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check.api_level(invalid)
 
+    def test_api_with_new_interface_and_real_removal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            old, new = root / "old", root / "new"
+            for package in (old, new):
+                (package / "lib").mkdir(parents=True)
+                (package / "pubspec.yaml").write_text(
+                    "name: example_keys\nversion: 1.0.0\nenvironment:\n  sdk: ^3.9.0\n"
+                )
+            (old / "lib/keys.dart").write_text(
+                "final class Keys { final int id = 1; final int count = 2; }"
+            )
+            source = new / "lib/keys.dart"
+            for count, expected in [("final int count = 2;", 2), ("", 3)]:
+                with self.subTest(count=count):
+                    source.write_text(
+                        "abstract interface class Identified { int get id; }\n"
+                        "final class Keys implements Identified {\n"
+                        "  @override final int id = 1;\n"
+                        "  @override String toString() => '@override'; // @override\n"
+                        f"  {count}\n}}\n"
+                    )
+                    self.assertEqual(check.compare_snapshots(old, new, root / "api.json"), expected)
+                    prepared = source.read_text()
+                    self.assertIn(
+                        "@override String toString() => '@override'; // @override", prepared
+                    )
+                    self.assertNotIn("@override final", prepared)
+
 
 class HistoryTest(unittest.TestCase):
     def setUp(self):

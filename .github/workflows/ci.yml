@@ -33,8 +33,13 @@ jobs:
         with:
           sdk: 3.14.5
           cache: false
+      - name: Check the isolated API comparison tools
+        working-directory: .github/release/api
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed include_overrides.dart
       - run: python3 -m unittest discover -s .github/release -v
-      - run: dart pub global activate dart_apitool 0.23.2
       - id: check
         run: python3 .github/release/check.py
       - name: Check stored keys and derivation against the previous release in both directions

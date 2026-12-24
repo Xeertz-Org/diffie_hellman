@@ -361,6 +361,10 @@ void main() {
       await _buildWithMissingArchive([windows], features: const []);
       if (publishedRelease != releaseTag) {
         expect(hasPublishedBinary(target!), isFalse);
+        if (!Platform.isWindows) {
+          // A source build needs a Windows host. A download would fail differently.
+          await expectLater(_build([windows], {}), throwsUnsupportedError);
+        }
         await expectLater(
           _build([windows], {'build_mode': 'fetch'}),
           throwsA(
@@ -399,11 +403,11 @@ void main() {
       Distribution.source,
     );
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: true, published: true).mode,
       Distribution.fetch,
     );
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: false, published: true).mode,
       Distribution.source,
     );
   });

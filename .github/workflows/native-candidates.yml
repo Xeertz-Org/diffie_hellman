@@ -134,4 +134,9 @@ jobs:
         with:
           name: release-candidate
           path: packages/diffie_hellman_native/build/candidate
+      - name: Test the main package without native assets
+        working-directory: .
+        run: |
+          dart pub get
+          dart test -r expanded
       - run: ../../.github/scripts/windows-test.ps1 ${{ matrix.arch }}

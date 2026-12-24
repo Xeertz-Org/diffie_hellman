@@ -81,7 +81,7 @@ There is no network access at runtime and no system OpenSSL dependency.
 |---|---|---|
 | `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` (published targets) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
 While the Windows release is under review, Windows builds default to
 `source`. To use the candidate DLLs, select `local` with the matching files
@@ -135,7 +135,7 @@ hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/libcrypto-4.1.1-r1/
+      release_base_url: https://artifacts.example.org/libcrypto-4.1.1-r2/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -476,10 +476,10 @@ bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r2
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new
-binary tag. After successful verification, point `publishedRelease` at
-`releaseTag` in `hook/src/prebuilt.dart` and enable `Distribution.fetch`
-for all supported targets. Update the installation notes and changelog,
-then rerun the tests and package checks.
+binary tag. After successful verification, set `publishedRelease`
+in `hook/src/prebuilt.dart` to the exact tag just verified. Enable
+`Distribution.fetch` for all supported targets. Update the installation
+notes and changelog, then rerun the tests and package checks.
 
 ### Check and publish the Dart packages
 

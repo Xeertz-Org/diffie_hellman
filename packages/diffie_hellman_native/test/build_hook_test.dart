@@ -10,6 +10,7 @@ import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/openssl_target.dart';
+import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
@@ -358,6 +359,19 @@ void main() {
       expect(target?.filename, 'libcrypto-windows-${arch.name}.dll');
       expect(target?.acceptsPrebuilt(code), isTrue);
       await _buildWithMissingArchive([windows], features: const []);
+      if (publishedRelease != releaseTag) {
+        expect(hasPublishedBinary(target!), isFalse);
+        await expectLater(
+          _build([windows], {'build_mode': 'fetch'}),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('No published binary'),
+            ),
+          ),
+        );
+      }
       final directory = await _temporary();
       final dll = File.fromUri(directory.uri.resolve(target!.filename));
       await dll.writeAsBytes([1, 2, 3]);
@@ -379,6 +393,11 @@ void main() {
 
   test('defaults to downloads only for compatible builds', () {
     final defines = _input(mac).userDefines;
+    expect(hasPublishedBinary(NativeTarget.macosArm64), isTrue);
+    expect(
+      BuildOptions.parse(defines, acceptsPrebuilt: true, published: false).mode,
+      Distribution.source,
+    );
     expect(
       BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
       Distribution.fetch,

@@ -83,7 +83,10 @@ There is no network access at runtime and no system OpenSSL dependency.
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
 | `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-The default downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
+While the Windows release is under review, Windows builds default to
+`source`. To use the candidate DLLs, select `local` with the matching files
+or `fetch` with a verified HTTPS mirror. Public downloads on other platforms
+continue to use the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
 at build time. When the deployment version or sanitizer needs a custom
 build, the hook selects `source` unless a mode is explicit. Flutter still
 needs the tools for building and signing the app.
@@ -110,10 +113,11 @@ hooks:
 | iOS simulator | `libcrypto-ios-simulator-{arm64,x64}.dylib` | iOS 14 for arm64, iOS 12 for x64 |
 | Linux | `libcrypto-linux-{arm64,x64}.so` | GNU C Library (glibc) 2.34 |
 | macOS | `libcrypto-macos-{arm64,x64}.dylib` | macOS 11 |
+| Windows | `libcrypto-windows-{arm64,x64}.dll` | Windows 10 (x64), Windows 11 (ARM64) |
 
 Braces list alternatives. Use the actual release names. The hook bundles the
-chosen file as `libdiffie_hellman_native.so` or `libdiffie_hellman_native.dylib`
-so it can coexist with other libraries. These binaries expose only the
+chosen file as `libdiffie_hellman_native.so`, `libdiffie_hellman_native.dylib`
+or `diffie_hellman_native.dll`. These binaries expose only the
 package's versioned symbols. They cannot replace a system `libcrypto`.
 
 Linux builds for older glibc versions or other C libraries must select
@@ -146,7 +150,7 @@ and rebuild. To use your own compiler settings, build from source.
 
 The hook verifies the official OpenSSL source archive (about 53 MiB) before
 extraction. It compiles libcrypto once for matching inputs. Install
-`tar`, Perl 5, Make and a C toolchain.
+`tar`, Perl 5, Make (NMAKE on Windows) and a C toolchain.
 
 | Target | Source build requirements |
 |---|---|
@@ -154,6 +158,13 @@ extraction. It compiles libcrypto once for matching inputs. Install
 | iOS | Flutter and Xcode on macOS |
 | macOS | Xcode command line tools |
 | Linux | Matching Linux host with Clang |
+| Windows x64 | Visual Studio C++ build tools, Windows SDK, native Perl and NASM |
+| Windows ARM64 | Visual Studio C++ ARM64 build tools, Windows SDK, native Perl and `clang-cl` |
+
+For Windows source builds, place Perl and the assembler on `PATH`. The hook
+uses the Visual Studio environment selected by the build system or discovers
+it with `vswhere`. A prebuilt DLL needs no OpenSSL installation, Perl or
+assembler. Flutter still requires its usual Windows desktop build tools.
 
 On Debian or Ubuntu, install `build-essential`, `clang`, `perl`, `tar`, `gzip` and
 `ca-certificates`. For an offline build, supply a local copy of the
@@ -168,7 +179,7 @@ hooks:
       openssl_archive: vendor/openssl-4.1.1.tar.gz
 ```
 
-On Windows, web and other unsupported targets the hook produces no library.
+On the web and other unsupported targets the hook produces no library.
 Finite-field operations and public key formats remain available.
 `EcdhEngine.isAvailable` returns false and attempts to create an ECDH engine
 throw `UnsupportedError`. For a command-line app, use `dart build cli` and
@@ -386,28 +397,31 @@ Binary tags follow `libcrypto-<OpenSSL version>-r<revision>`, independently
 of the Dart package version. Start with `r1` for each OpenSSL version. For a
 new build of the same version, increment `_revision` in
 `tool/prepare_release.dart`. Reuse the same release for Dart-only changes.
-Keep `defaultDistribution` set to `Distribution.source` while preparing
-new binaries.
+When adding a target, keep unchanged binaries on the published release
+only if every existing digest matches. Build unpublished targets from
+source by default. For changes to existing binaries, stage the entire
+release with `defaultDistribution` set to `Distribution.source`.
 
 Run `Native release candidates` on the protected default branch. If Apple
 silicon runners are unavailable, select **Build Apple targets on Intel Macs**.
-This changes the host for the five Apple builds. The same ten targets and
+This changes the host for the five Apple builds. The same twelve targets and
 verification steps apply. Always review the files from the chosen run.
 
-The workflow builds all ten targets through the same hook as an application,
-checks their exports and runs the Linux tests. Download the
+The workflow builds all twelve targets through the same hook as an application,
+checks their exports and runs the Linux and Windows tests. Download the
 `release-candidate` artifact into an empty `build/candidate` directory
 in this package. Record the run ID.
 
 For a local rehearsal, build each target on a suitable host. Use a matching
 Linux host for Linux, macOS for Apple targets and `ANDROID_NDK_ROOT` for
-Android. Pass an optional source archive after the output directory.
-Collect all ten outputs from the same revision before preparing the checksums,
+Android. Use a Windows host with the tools above for Windows. Pass an
+optional source archive after the output directory.
+Collect all twelve outputs from the same revision before preparing the checksums,
 licenses and proposed pins. `--packages` avoids a separate build for the host.
 
 ```sh
 dart --packages=.dart_tool/package_config.json tool/build_native.dart macos-arm64 build/candidate
-# After collecting all ten libraries
+# After collecting all twelve libraries
 dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/candidate
 ```
 
@@ -435,7 +449,7 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    Review the generated title, notes and checksums in the workflow summary.
    The notes summarize the build and link the official source release,
    build run, checksums and verification instructions. The write job uploads
-   the ten individual libraries, `SHA256SUMS` and both licenses. It leaves
+   the twelve individual libraries, `SHA256SUMS` and both licenses. It leaves
    the proposal out of the release.
 4. From a clean checkout of the reviewed revision, run the following at
    the repository root with Bash, Dart, GitHub CLI (`gh`), `jq` and `shasum`.
@@ -445,12 +459,12 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
 
 ```sh
 (cd packages/diffie_hellman_native && dart pub get)
-bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r1
-bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r1
+bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r2
+bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r2
 ```
 
-Publication checks all 13 attachments again, verifies the GitHub release
-attestation and checks all ten public downloads against the reviewed pins.
+Publication checks all 15 attachments again, verifies the GitHub release
+attestation and checks all twelve public downloads against the reviewed pins.
 Avoid concurrent edits to the draft. If you edit the release notes, check
 that the tag and target commit are still correct before publishing.
 GitHub may take a few seconds to issue the attestation. The script retries
@@ -458,13 +472,14 @@ only the verification. If it still fails, inspect the published release
 and run the read-only check.
 
 ```sh
-bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r1
+bash .github/scripts/native-release.sh --verify libcrypto-4.1.1-r2
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new
-binary tag. After successful verification, set `defaultDistribution` to
-`Distribution.fetch` in `hook/src/build_options.dart`, update the installation
-notes and changelog, and rerun the tests and package checks.
+binary tag. After successful verification, point `publishedRelease` at
+`releaseTag` in `hook/src/prebuilt.dart` and enable `Distribution.fetch`
+for all supported targets. Update the installation notes and changelog,
+then rerun the tests and package checks.
 
 ### Check and publish the Dart packages
 
@@ -486,7 +501,7 @@ for publication. Publish `diffie_hellman` first. For a new package,
 [Dart requires a manual first publication](https://dart.dev/tools/pub/automated-publishing).
 Prepare the final native archive only after the main package is available
 on pub.dev. The release check resolves dependencies without the local
-override, verifies the immutable release and tests all ten downloads with
+override, verifies the immutable release and tests all twelve downloads with
 the default settings. Stop if any check fails.
 
 ```sh

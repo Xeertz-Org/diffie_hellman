@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 env:
   DART_VERSION: 3.14.5
@@ -21,7 +20,94 @@ defaults:
     working-directory: packages/diffie_hellman_native
 
 jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: android-arm, runner: ubuntu-24.04}
+          - {target: android-arm64, runner: ubuntu-24.04}
+          - {target: android-x64, runner: ubuntu-24.04}
+          - {target: ios-arm64, runner: macos-26}
+          - {target: ios-simulator-arm64, runner: macos-26}
+          - {target: ios-simulator-x64, runner: macos-26}
+          - {target: linux-arm64, runner: ubuntu-22.04-arm}
+          - {target: linux-x64, runner: ubuntu-22.04}
+          - {target: macos-arm64, runner: macos-26}
+          - {target: macos-x64, runner: macos-26}
+          - {target: windows-arm64, runner: windows-11-arm, arch: arm64}
+          - {target: windows-x64, runner: windows-2025, arch: x64}
+    name: build (${{ matrix.target }})
+    runs-on: ${{ inputs.intel && matrix.runner == 'macos-26' && 'macos-26-intel' || matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ env.DART_VERSION }}
+          cache: false
+          architecture: ${{ matrix.arch }}
+      - name: Install NASM
+        shell: pwsh
+        if: matrix.target == 'windows-x64'
+        run: |
+          $version = '3.02'
+          $archive = Join-Path $env:RUNNER_TEMP 'nasm.zip'
+          Invoke-WebRequest "https://www.nasm.us/pub/nasm/releasebuilds/$version/win64/nasm-$version-win64.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7') {
+            throw 'NASM archive checksum mismatch.'
+          }
+          Expand-Archive $archive $env:RUNNER_TEMP
+          "$env:RUNNER_TEMP\nasm-$version" | Out-File $env:GITHUB_PATH -Append
+      - if: startsWith(matrix.target, 'android-')
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - run: dart pub get
+      - run: dart --packages=.dart_tool/package_config.json tool/build_native.dart "${{ matrix.target }}" build/candidate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}
+          path: packages/diffie_hellman_native/build/candidate/
+          if-no-files-found: error
+
+  assemble:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ env.DART_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: native-*
+          merge-multiple: true
+          path: packages/diffie_hellman_native/build/candidate
+      - run: |
+          dart pub get
+          dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/candidate
+          cp build/candidate/prebuilt.g.dart.txt hook/src/prebuilt.g.dart
+          dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --check build/candidate
+          dart analyze --fatal-infos
+          dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-local build/candidate
+          printf '\nhooks:\n  user_defines:\n    diffie_hellman_native:\n      build_mode: local\n      local_path: build/candidate\n' >> pubspec.yaml
+          dart pub get
+          OPENSSL=openssl dart test -r expanded
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidate
+          path: packages/diffie_hellman_native/build/candidate/
+          if-no-files-found: error
+
   windows:
+    needs: assemble
     strategy:
       fail-fast: false
       matrix:
@@ -31,12 +117,12 @@ jobs:
     name: test (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: .
     steps:
-      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
@@ -46,25 +132,6 @@ jobs:
           architecture: ${{ matrix.arch }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          github-token: ${{ github.token }}
-          run-id: 51587963875
-          pattern: native-windows-*
-          merge-multiple: true
+          name: release-candidate
           path: packages/diffie_hellman_native/build/candidate
-      - working-directory: packages/diffie_hellman_native
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download libcrypto-4.1.1-r1 --dir build/candidate --pattern '*.so' --pattern '*.dylib'
-          dart pub get
-          dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/candidate
       - run: ../../.github/scripts/windows-test.ps1 ${{ matrix.arch }}
-        working-directory: packages/diffie_hellman_native
-
-      - name: Run compiled benchmark
-        working-directory: packages/diffie_hellman_native
-        run: |
-          dart build cli --output=build/bench --target=tool/performance_delta.dart
-          ./build/bench/bundle/bin/performance_delta.exe
-      - run: ./.github/scripts/windows-app.ps1 ${{ matrix.arch }}
-        if: always()

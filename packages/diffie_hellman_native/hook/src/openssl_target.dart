@@ -9,7 +9,6 @@ import 'windows.dart';
 final class OpenSslTarget {
   final List<String> options;
   final Map<String, String> environment;
-
   final String make;
 
   const OpenSslTarget._(

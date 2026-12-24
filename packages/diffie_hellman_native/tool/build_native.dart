@@ -9,7 +9,9 @@ import 'package:hooks/hooks.dart';
 import '../hook/build.dart' as hook;
 import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
+import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
+import '../hook/src/windows.dart';
 
 /// Build a release candidate through the same validated hook as a consumer.
 Future<void> main(List<String> args) async {
@@ -20,7 +22,9 @@ Future<void> main(List<String> args) async {
           ['--verify-local', _]) {
     final remote = args.first != '--verify-local';
     final forPub = args.first == '--verify-pub';
-    if (forPub && defaultDistribution != Distribution.fetch) {
+    if (forPub &&
+        (defaultDistribution != Distribution.fetch ||
+            publishedRelease != releaseTag)) {
       throw StateError('Enable verified downloads before publishing to Pub.');
     }
     if (remote && args.length == 2 && args.last != releaseTag) {
@@ -83,6 +87,8 @@ Future<void> _verify(
         basePath: Directory.current.uri,
         defines: {
           if (!forPub) 'build_mode': directory == null ? 'fetch' : 'local',
+          if (!forPub && directory == null)
+            'release_base_url': releaseDirectory.toString(),
           'local_path': ?directory,
         },
       ),
@@ -102,17 +108,39 @@ Future<void> _verify(
 
 Future<void> _checkExports(NativeTarget target, Uri file) async {
   if (target.os == OS.windows) {
-    final result = await Process.run('dumpbin.exe', [
-      '/nologo',
-      '/exports',
-      file.toFilePath(),
-    ]);
+    final tools = await WindowsTools.resolve(target.arch);
+    final result = await Process.run(
+      tools.bin.resolve('dumpbin.exe').toFilePath(),
+      ['/nologo', '/exports', '/dependents', file.toFilePath()],
+      environment: tools.environment,
+    );
     if (result.exitCode != 0) throw StateError('${result.stderr}');
+    final report = result.stdout as String;
+    final dependencies = RegExp(
+      r'^\s*(\S+\.dll)\s*$',
+      multiLine: true,
+      caseSensitive: false,
+    ).allMatches(report).map((match) => match[1]!.toLowerCase()).toSet();
+    const systemLibraries = {
+      'kernel32.dll',
+      'user32.dll',
+      'advapi32.dll',
+      'crypt32.dll',
+      'bcrypt.dll',
+      'ws2_32.dll',
+      'gdi32.dll',
+    };
+    if (!dependencies.contains('kernel32.dll') ||
+        !systemLibraries.containsAll(dependencies)) {
+      throw StateError(
+        'Unexpected dependencies for ${target.id}: $dependencies',
+      );
+    }
     final rows = RegExp(
       r'^\s*\d+\s+[0-9A-F]+\s+[0-9A-F]+\s+(\S+)',
       multiLine: true,
     );
-    final exports = rows.allMatches(result.stdout as String).map((m) => m[1]!);
+    final exports = rows.allMatches(report).map((m) => m[1]!);
     _checkNames(target, exports, recordUseMapping.values);
     return;
   }

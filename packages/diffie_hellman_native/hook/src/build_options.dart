@@ -17,10 +17,13 @@ final class BuildOptions {
   factory BuildOptions.parse(
     HookInputUserDefines defines, {
     required bool acceptsPrebuilt,
+    bool published = true,
   }) {
     final requested = defines['build_mode'];
     final mode = requested == null
-        ? (defines['openssl_archive'] != null || !acceptsPrebuilt
+        ? (defines['openssl_archive'] != null ||
+                  !acceptsPrebuilt ||
+                  (!published && defines['release_base_url'] == null)
               ? Distribution.source
               : defaultDistribution)
         : Distribution.values.asNameMap()[requested];

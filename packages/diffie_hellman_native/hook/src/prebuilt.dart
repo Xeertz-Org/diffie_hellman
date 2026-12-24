@@ -11,10 +11,15 @@ import 'openssl_source.dart';
 import 'prebuilt.g.dart';
 
 const releaseRepository = 'Xeertz-Org/diffie_hellman';
-final releaseDirectory = Uri.https(
-  'github.com',
-  '/$releaseRepository/releases/download/$releaseTag/',
-);
+// Keep published downloads active while a new target is being reviewed.
+const publishedRelease = 'libcrypto-4.1.1-r1';
+final releaseDirectory = _directory(releaseTag);
+
+Uri _directory(String tag) =>
+    Uri.https('github.com', '/$releaseRepository/releases/download/$tag/');
+
+bool hasPublishedBinary(NativeTarget target) =>
+    publishedRelease == releaseTag || target.os != OS.windows;
 
 Future<void> bundlePrebuilt(
   BuildInput input,
@@ -25,6 +30,13 @@ Future<void> bundlePrebuilt(
   final pin = prebuiltFiles[target];
   if (pin == null || prebuiltSourceDigest != opensslDigest) {
     throw StateError('No verified $opensslRelease library for ${target.id}.');
+  }
+  if (options.mode == Distribution.fetch &&
+      options.mirror == null &&
+      !hasPublishedBinary(target)) {
+    throw StateError(
+      'No published binary for ${target.id}. Use build_mode: source or local.',
+    );
   }
   final name = target.os.dylibFileName(libraryName);
   final local = options.path;
@@ -45,7 +57,9 @@ Future<void> bundlePrebuilt(
   }
   final file = await pin.resolve(
     File.fromUri(destination),
-    url: (options.mirror ?? releaseDirectory).resolve(target.filename),
+    url: (options.mirror ?? _directory(publishedRelease)).resolve(
+      target.filename,
+    ),
     hint: 'Use build_mode: local with local_path or build_mode: source.',
     local: source,
   );

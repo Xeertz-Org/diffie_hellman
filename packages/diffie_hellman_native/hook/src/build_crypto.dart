@@ -77,10 +77,7 @@ Future<File> buildCrypto(
     target.environment,
     Platform.environment['PATH'],
     Platform.operatingSystemVersion,
-    if (Platform.isWindows) ...[
-      Platform.environment['VCToolsVersion'],
-      Platform.environment['WindowsSDKVersion'],
-    ],
+    if (Platform.isWindows) target.make,
   ]);
   final fingerprint = sha256.convert(utf8.encode(inputs));
   final extension = Platform.isWindows ? 'lib' : 'a';

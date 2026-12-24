@@ -1,0 +1,23 @@
+# Keep the release limited to source, tools, tests and redistributable notices.
+/*
+!/CHANGELOG.md
+!/LICENSE
+!/README.md
+!/analysis_options.yaml
+!/pubspec.yaml
+!/lib/
+!/example/
+!/hook/
+!/test/
+!/tool/
+!/third_party/
+/third_party/*
+!/third_party/openssl/
+/third_party/openssl/*
+!/third_party/openssl/LICENSE.txt
+
+*.log
+*.swp
+build/
+coverage/
+**/doc/api/

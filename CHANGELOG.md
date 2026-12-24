@@ -1,3 +1,17 @@
+## 2.2.0
+
+### Added
+
+- Use `EcdhEngine.generate`, `X25519Engine` or `X448Engine` for elliptic-curve
+  Diffie-Hellman. Add `diffie_hellman_native` to an application to enable
+  these operations. The existing import and Dart 3.9 minimum stay the same.
+- Check `EcdhEngine.isAvailable` or `EcdhEngine.supports(curve)` before
+  creating a key. Unsupported operations throw `UnsupportedError`.
+- Derive a single key or two directional keys. Exchange raw or RFC 8410
+  public keys and optionally back up private keys in encrypted PKCS#8.
+- Read and write public key formats and encrypted envelopes in pure Dart,
+  including on the web.
+
 ## 2.1.0
 
 ### Added

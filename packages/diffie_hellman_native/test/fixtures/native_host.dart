@@ -11,4 +11,6 @@ bool get nativeHostSupported => const {
   Abi.linuxX64,
   Abi.macosArm64,
   Abi.macosX64,
+  Abi.windowsArm64,
+  Abi.windowsX64,
 }.contains(Abi.current());

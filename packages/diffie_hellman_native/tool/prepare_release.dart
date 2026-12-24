@@ -17,7 +17,7 @@ const _licenses = {
 const _checksums = 'SHA256SUMS';
 const _proposal = 'prebuilt.g.dart.txt';
 const _approved = 'hook/src/prebuilt.g.dart';
-const _revision = 1;
+const _revision = 2;
 const _tag = 'libcrypto-$opensslVersion-r$_revision';
 
 /// Produce reviewable pins from an explicitly trusted set of build outputs.

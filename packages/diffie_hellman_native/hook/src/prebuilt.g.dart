@@ -3,7 +3,7 @@
 import 'native_target.dart';
 import 'verified_file.dart';
 
-const releaseTag = 'libcrypto-4.1.1-r1';
+const releaseTag = 'libcrypto-4.1.1-r2';
 const prebuiltSourceDigest =
     'cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62';
 
@@ -47,5 +47,13 @@ const prebuiltFiles = <NativeTarget, VerifiedFile>{
   NativeTarget.macosX64: VerifiedFile(
     3026464,
     '3cf98e82c175d8bd31a4a943272f910a666914215e05f83c51786903111662ae',
+  ),
+  NativeTarget.windowsArm64: VerifiedFile(
+    2424832,
+    'ef09f0fd7593d8c99485fb051ba73c912200e19ee363b95cf4bb481a34303804',
+  ),
+  NativeTarget.windowsX64: VerifiedFile(
+    3349504,
+    '69c57488b62de3019f15ce9af6ef57cb9146da6f09dc03831ff5fd3c2d5fa084',
   ),
 };

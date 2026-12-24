@@ -3,18 +3,36 @@ import 'dart:io';
 import 'package:code_assets/code_assets.dart';
 
 import 'native_target.dart';
+import 'windows.dart';
 
 /// OpenSSL Configure targets. Each binary is built for a single architecture.
 final class OpenSslTarget {
   final List<String> options;
   final Map<String, String> environment;
+  final String make;
 
-  const OpenSslTarget._(this.options, [this.environment = const {}]);
+  const OpenSslTarget._(
+    this.options, [
+    this.environment = const {},
+    this.make = 'make',
+  ]);
 
-  static OpenSslTarget forConfig(CodeConfig code, NativeTarget target) {
+  static OpenSslTarget forConfig(
+    CodeConfig code,
+    NativeTarget target, {
+    WindowsTools? windows,
+  }) {
     final os = target.os;
     final arch = target.arch;
     final name = target.configureName;
+    if (os == OS.windows) {
+      if (windows == null) throw StateError('Missing Windows toolchain.');
+      return OpenSslTarget._(
+        [name, '-Gy', '-Gw'],
+        windows.environment,
+        windows.bin.resolve('nmake.exe').toFilePath(),
+      );
+    }
     if (os == OS.macOS) {
       final version = _version(code.macOS.deploymentVersion);
       // Flutter can put Xcode's compiler on PATH without setting SDKROOT.

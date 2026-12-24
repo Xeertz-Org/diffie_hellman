@@ -10,6 +10,7 @@ import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/openssl_target.dart';
+import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
@@ -40,7 +41,7 @@ void main() {
       final body = notes['body']!;
       final summary = body.split('\n\n').first;
       expect(summary, startsWith('Built `libcrypto`'));
-      expect(summary, contains('Android, iOS, Linux and macOS'));
+      expect(summary, contains('Android, iOS, Linux, macOS and Windows'));
       expect(summary, contains('X25519 and X448'));
       expect(summary, contains('`$libraryName`'));
       final text = body.replaceAll(']($repo/', '](');
@@ -88,6 +89,8 @@ void main() {
           NativeTarget.linuxX64: 'libcrypto-linux-x64.so',
           NativeTarget.macosArm64: 'libcrypto-macos-arm64.dylib',
           NativeTarget.macosX64: 'libcrypto-macos-x64.dylib',
+          NativeTarget.windowsArm64: 'libcrypto-windows-arm64.dll',
+          NativeTarget.windowsX64: 'libcrypto-windows-x64.dll',
         },
       );
     });
@@ -321,8 +324,7 @@ void main() {
     for (final extensions in <List<CodeAssetExtension>>[
       const [],
       for (final (os, arch) in [
-        (OS.windows, Architecture.x64),
-        (OS.windows, Architecture.arm64),
+        (OS.windows, Architecture.ia32),
         (OS.linux, Architecture.arm),
         (OS.linux, Architecture.riscv64),
       ])
@@ -345,14 +347,67 @@ void main() {
     macOS: MacOSCodeConfig(deploymentVersion: AppleVersion(13)),
   );
 
+  for (final arch in [Architecture.x64, Architecture.arm64]) {
+    final windows = CodeAssetExtension(
+      targetArchitecture: arch,
+      targetOS: OS.windows,
+      linkModePreference: LinkModePreference.dynamic,
+    );
+    test('selects and verifies the Windows ${arch.name} DLL', () async {
+      final code = _input(windows).config.code;
+      final target = NativeTarget.forConfig(code);
+      expect(target?.filename, 'libcrypto-windows-${arch.name}.dll');
+      expect(target?.acceptsPrebuilt(code), isTrue);
+      await _buildWithMissingArchive([windows], features: const []);
+      if (publishedRelease != releaseTag) {
+        expect(hasPublishedBinary(target!), isFalse);
+        if (!Platform.isWindows) {
+          // A source build needs a Windows host. A download would fail differently.
+          await expectLater(_build([windows], {}), throwsUnsupportedError);
+        }
+        await expectLater(
+          _build([windows], {'build_mode': 'fetch'}),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              contains('No published binary'),
+            ),
+          ),
+        );
+      }
+      final directory = await _temporary();
+      final dll = File.fromUri(directory.uri.resolve(target!.filename));
+      await dll.writeAsBytes([1, 2, 3]);
+      await expectLater(
+        _build(
+          [windows],
+          {'build_mode': 'local', 'local_path': directory.path},
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('SHA-256'),
+          ),
+        ),
+      );
+    });
+  }
+
   test('defaults to downloads only for compatible builds', () {
     final defines = _input(mac).userDefines;
+    expect(hasPublishedBinary(NativeTarget.macosArm64), isTrue);
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: true, published: false).mode,
+      Distribution.source,
+    );
+    expect(
+      BuildOptions.parse(defines, acceptsPrebuilt: true, published: true).mode,
       Distribution.fetch,
     );
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: false, published: true).mode,
       Distribution.source,
     );
   });
@@ -392,7 +447,7 @@ void main() {
       await _build([
         CodeAssetExtension(
           targetOS: OS.windows,
-          targetArchitecture: Architecture.x64,
+          targetArchitecture: Architecture.ia32,
           linkModePreference: LinkModePreference.dynamic,
         ),
       ], invalid);

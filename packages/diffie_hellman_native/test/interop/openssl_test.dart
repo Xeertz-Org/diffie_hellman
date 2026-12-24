@@ -110,8 +110,7 @@ void main() {
 
   for (final vector in vectors) {
     final curve = vector.curve;
-    // PKCS#8 wrapping of Bob's published RFC 7748 example. Only Alice's
-    // public PEM is written to disk. The example private key uses stdin.
+    // PKCS#8 wrapping of Bob's published RFC 7748 example.
     final prefix = curve == EcdhCurve.x25519
         ? '302e020100300506032b656e04220420'
         : '3046020100300506032b656f043a0438';
@@ -181,16 +180,19 @@ void main() {
         expect(peer.bytes, hex(vector.bobPublic));
         expect(peer.toPem(), ascii.decode(publicPem).replaceAll('\r\n', '\n'));
 
+        // pkeyutl requires a file on Windows. This is a public test vector.
+        final example = File.fromUri(dir.uri.resolve('bob.der'));
+        await example.writeAsBytes(bob);
         final shared = await run([
           'pkeyutl',
           '-derive',
           '-keyform',
           'DER',
           '-inkey',
-          '/dev/stdin',
+          example.path,
           '-peerkey',
           file.path,
-        ], bob);
+        ], const []);
         // These command arguments contain published test data only.
         final publicKeys = [vector.alicePublic, vector.bobPublic]..sort();
         final expected = await run([

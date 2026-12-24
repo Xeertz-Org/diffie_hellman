@@ -10,6 +10,7 @@ import 'src/build_options.dart';
 import 'src/native_target.dart';
 import 'src/openssl_target.dart';
 import 'src/prebuilt.dart';
+import 'src/windows.dart';
 
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
@@ -22,17 +23,33 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
   final options = BuildOptions.parse(
     input.userDefines,
     acceptsPrebuilt: platform.acceptsPrebuilt(code),
+    published: hasPublishedBinary(platform),
   );
   if (options.mode != Distribution.source) {
     return bundlePrebuilt(input, output, platform, options);
   }
 
-  final target = OpenSslTarget.forConfig(code, platform);
+  final windows = platform.os == OS.windows
+      ? await WindowsTools.resolve(platform.arch, code.cCompiler)
+      : null;
+  final target = OpenSslTarget.forConfig(code, platform, windows: windows);
   final local = options.path;
   if (local != null) output.dependencies.add(local);
   final cache = Directory.fromUri(input.outputDirectoryShared);
   final library = await buildCrypto(target, cache, localArchive: local);
   final directory = Directory.fromUri(input.outputDirectory);
+  if (windows != null) {
+    final dll = await windows.link(directory, library, platform.arch);
+    output.assets.code.add(
+      CodeAsset(
+        package: input.packageName,
+        name: assetName,
+        linkMode: DynamicLoadingBundled(),
+        file: dll,
+      ),
+    );
+    return;
+  }
   final apple = code.targetOS == OS.macOS || code.targetOS == OS.iOS;
   final flags = await _linkerFlags(directory, apple: apple);
   await CBuilder.library(

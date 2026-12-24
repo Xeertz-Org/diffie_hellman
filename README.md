@@ -54,7 +54,8 @@ to remove the old framework.
 
 Use `build_mode` under the same settings to choose how the native library
 is supplied. The default `fetch` downloads and verifies a library for each
-compatible target at build time. Set `release_base_url` for an HTTPS mirror,
+published target at build time. Until the Windows binaries are published,
+Windows uses `source` by default. Set `release_base_url` for an HTTPS mirror,
 use `local` with `local_path` for offline builds or choose `source` to compile
 OpenSSL. The app needs no runtime download.
 
@@ -62,7 +63,7 @@ OpenSSL. The app needs no runtime download.
 | --- | --- | --- |
 | Finite-field groups and keys | All platforms | All platforms |
 | Read and write ECDH public keys and encrypted envelopes | All platforms | All platforms |
-| ECDH key generation, agreement and private key import or export | Unavailable | Android, iOS, Linux and macOS on supported architectures |
+| ECDH key generation, agreement and private key import or export | Unavailable | Android, iOS, Linux, macOS and Windows on supported architectures |
 
 ## Derive a shared key
 
@@ -133,8 +134,8 @@ print(base64Encode(bobKeys.send) == base64Encode(aliceKeys.receive)); // true
 
 Select the curve required by your protocol. `EcdhEngine.isAvailable` reports
 whether this build supports any curve. Use `EcdhEngine.supports(curve)` to
-check a particular curve. A missing or incompatible library, Windows or a
-web build leaves ECDH unavailable. Creating an engine for an unavailable
+check a particular curve. A missing or incompatible library or a web build
+leaves ECDH unavailable. Creating an engine for an unavailable
 curve throws `UnsupportedError`. No other algorithm is selected automatically.
 
 ```dart

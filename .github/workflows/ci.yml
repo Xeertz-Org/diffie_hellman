@@ -1,0 +1,145 @@
+name: Pull request checks
+
+on:
+  pull_request:
+    branches: [master]
+    # Include proposals retargeted to master after they were opened.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Test ${{ matrix.package }} (Dart ${{ matrix.sdk }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {package: diffie_hellman, dir: ., sdk: stable}
+          - {package: diffie_hellman, dir: ., sdk: '3.9.0'}
+          - {package: diffie_hellman_native, dir: packages/diffie_hellman_native, sdk: stable}
+          - {package: diffie_hellman_native, dir: packages/diffie_hellman_native, sdk: '3.13.0'}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    env:
+      OPENSSL: openssl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ matrix.sdk }}
+          cache: false
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - run: dart test -r expanded
+      - name: Test the lowest compatible dependencies on the minimum SDK
+        if: matrix.sdk != 'stable'
+        run: |
+          dart pub downgrade
+          dart test -r expanded
+      - name: Check documentation and run examples
+        if: matrix.sdk == 'stable'
+        run: |
+          dart doc --validate-links -o "$RUNNER_TEMP/docs" 2>&1 | tee "$RUNNER_TEMP/dartdoc.log"
+          grep -Fq 'Found 0 warnings and 0 errors.' "$RUNNER_TEMP/dartdoc.log"
+          for example in example/*.dart; do
+            dart run "$example"
+          done
+
+  browser:
+    name: Chrome (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [dart2js, dart2wasm]
+    env:
+      COMPILER: ${{ matrix.compiler }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: stable
+          cache: false
+      - name: Test the main package without native assets
+        run: |
+          dart pub get
+          dart test -p chrome -c "$COMPILER" -r expanded \
+            test/src/engines test/src/keys test/src/session test/src/spec/codec \
+            test/src/utils test/src/web
+      - name: Test elliptic-curve sessions and browser assets
+        working-directory: packages/diffie_hellman_native
+        run: |
+          dart pub get
+          dart test -p chrome -c "$COMPILER" -r expanded test/ecdh_session_test.dart test/web_assets_test.dart
+
+  package:
+    name: Verify ${{ matrix.package }} distribution
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [diffie_hellman, diffie_hellman_native]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          # Use the release compiler for formatting and byte-for-byte rebuilds.
+          sdk: 3.14.5
+          cache: false
+      - name: Check the finite-field worker
+        if: matrix.package == 'diffie_hellman'
+        run: |
+          dart pub get
+          dart format --output=none --set-exit-if-changed bin example lib test tool
+          bash .github/scripts/dh-worker.sh --check
+      - name: Check the elliptic-curve worker and OpenSSL module
+        if: matrix.package == 'diffie_hellman_native'
+        run: |
+          (
+            cd packages/diffie_hellman_native
+            dart pub get
+            dart format --output=none --set-exit-if-changed bin example hook lib test tool
+          )
+          bash .github/scripts/verify-web.sh
+      - name: Compare the package preview with the source files
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: bash .github/scripts/package.sh "$PACKAGE" "$RUNNER_TEMP"
+
+  required:
+    name: Required PR checks
+    needs: [test, browser, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every test and distribution check to succeed
+        env:
+          TEST: ${{ needs.test.result }}
+          BROWSER: ${{ needs.browser.result }}
+          PACKAGE: ${{ needs.package.result }}
+        run: |
+          printf 'Test %s, browser %s, package %s\n' "$TEST" "$BROWSER" "$PACKAGE"
+          [[ "$TEST" == success && "$BROWSER" == success && "$PACKAGE" == success ]]

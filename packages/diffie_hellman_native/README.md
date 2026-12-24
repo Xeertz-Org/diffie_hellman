@@ -79,14 +79,14 @@ There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` (current default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-The public binaries for `diffie_hellman_native-v0.1.0` are pending publication.
-Keep `source` for a standalone checkout. To try the candidates, use `local`
-or supply a mirror in `fetch` mode. Flutter still needs the tools for building
-and signing the app.
+The default downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/diffie_hellman_native-v0.1.0)
+at build time. When the deployment version or sanitizer needs a custom
+build, the hook selects `source` unless a mode is explicit. Flutter still
+needs the tools for building and signing the app.
 
 #### Use local binaries
 
@@ -432,8 +432,11 @@ bash .github/scripts/native-release.sh --publish diffie_hellman_native-v0.1.0
 
 Publication checks all 13 attachments again, verifies the GitHub release
 attestation and checks all ten public downloads against the reviewed pins.
-Avoid concurrent edits to the draft. If verification fails after publication,
-inspect the release and retry just the read-only verification.
+Avoid concurrent edits to the draft. If you edit the release notes, check
+that the tag and target commit are still correct before publishing.
+GitHub may take a few seconds to issue the attestation. The script retries
+only the verification. If it still fails, inspect the published release
+and run the read-only check.
 
 ```sh
 bash .github/scripts/native-release.sh --verify diffie_hellman_native-v0.1.0

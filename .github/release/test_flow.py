@@ -177,6 +177,26 @@ class HistoryTest(unittest.TestCase):
         )
         self.assertEqual(plan(first, tip).state["packages"], {NATIVE: "0.2.0"})
 
+    def test_withdrawn_feature_refreshes_an_existing_draft(self):
+        base = self.commit("prepare", plan(self.base, self.source).files)
+        self.ref("master", base)
+        added = self.commit("feat(client): add optional API", {"lib/sample.dart": "feature"})
+        draft = plan(base, added)
+        self.assertEqual(draft.state["packages"], {MAIN: "2.3.0"})
+        git("switch", "-qc", "proposal")
+        self.ref(draft.branch, self.commit("prepare", draft.files))
+        git("switch", "-q", "dev")
+        git("rm", "-q", "lib/sample.dart")
+        git("commit", "-qm", "revert(client): withdraw optional API")
+        reverted = git("rev-parse", "HEAD").strip()
+        self.ref("dev", reverted)
+        self.assertEqual(plan(base, reverted).state["packages"], {})
+        with (
+            patch.object(prepare, "proposal", return_value={"draft": True}),
+            self.assertRaisesRegex(ValueError, "Refresh the draft"),
+        ):
+            prepare.prepare(open_only=True)
+
     def test_unapproved_or_conflicting_tag(self):
         with (
             patch.object(release, "approved", return_value={MAIN: "2.2.0"}),
@@ -222,10 +242,12 @@ class HistoryTest(unittest.TestCase):
             if endpoint.startswith("git/matching"):
                 return []
             if endpoint == "git/refs":
+                self.assertEqual(data["token"], "temporary")
                 return {}
             if endpoint.startswith("git/ref/"):
                 return {"object": {"sha": self.base}}
             if endpoint.endswith("/dispatches"):
+                self.assertNotIn("token", data)
                 calls.append(data["inputs"]["package"])
                 return {"workflow_run_id": 12, "html_url": "dry run"}
             self.assertEqual(endpoint, "actions/runs/12")
@@ -235,6 +257,7 @@ class HistoryTest(unittest.TestCase):
             patch.object(release, "approved", return_value={MAIN: "2.2.0", NATIVE: "0.1.0"}),
             patch.object(release, "api", side_effect=github),
             patch.object(release.time, "sleep"),
+            patch.dict(os.environ, TAG_TOKEN="temporary"),
         ):
             outcome = "failure"
             with self.assertRaises(ValueError):

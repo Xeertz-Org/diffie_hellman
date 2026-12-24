@@ -1,0 +1,130 @@
+name: Check or publish a Dart package
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Check only, without publishing
+        required: true
+        type: choice
+        options:
+          - diffie_hellman
+          - diffie_hellman_native
+  push:
+    tags:
+      - 'pub-diffie_hellman-v*'
+      - 'pub-diffie_hellman_native-v*'
+
+permissions: {}
+
+env:
+  DART_VERSION: 3.14.5
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      attestations: read
+    outputs:
+      archive: ${{ steps.upload.outputs.artifact-id }}
+      package: ${{ steps.select.outputs.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Match the protected tag with the package version
+        id: select
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.package }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ $GITHUB_REF_PROTECTED == true ]]
+            gh api "repos/$GITHUB_REPOSITORY/environments/pub-dev" |
+              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)'
+            git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH"
+            package=${GITHUB_REF_NAME#pub-}
+            package=${package%%-v*}
+          else
+            package=$REQUESTED
+          fi
+          case "$package" in
+            diffie_hellman) dir=. ;;
+            diffie_hellman_native) dir=packages/diffie_hellman_native ;;
+            *) exit 1 ;;
+          esac
+          version=$(awk '$1 == "version:" {print $2}' "$dir/pubspec.yaml")
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            [[ $GITHUB_REF_NAME == "pub-$package-v$version" ]]
+          fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ env.DART_VERSION }}
+          cache: false
+      - name: Analyze and test
+        working-directory: ${{ steps.select.outputs.dir }}
+        shell: bash
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dirs=(bin example lib test tool)
+          if [[ -d hook ]]; then dirs+=(hook); fi
+          dart format --output=none --set-exit-if-changed "${dirs[@]}"
+          OPENSSL=openssl dart test -r expanded
+          if [[ -d hook ]]; then
+            dart test -p chrome -c dart2js,dart2wasm -r expanded test/ecdh_session_test.dart test/web_assets_test.dart
+          else
+            dart test -p chrome -c dart2js,dart2wasm -r expanded test/src/engines/ecdh_engine_test.dart test/src/keys/ecdh_public_key_test.dart test/src/web test/src/session
+          fi
+      - name: Reproduce the finite-field worker
+        if: steps.select.outputs.package == 'diffie_hellman'
+        run: bash .github/scripts/dh-worker.sh --check
+      - name: Reproduce the worker and OpenSSL WebAssembly module
+        if: steps.select.outputs.package == 'diffie_hellman_native'
+        run: bash .github/scripts/verify-web.sh
+      - name: Validate the exact archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ steps.select.outputs.package }}
+        run: |
+          mkdir "$RUNNER_TEMP/pub-archive"
+          args=()
+          if [[ $GITHUB_EVENT_NAME == push ]]; then args+=(--release); fi
+          bash .github/scripts/package.sh "${args[@]}" "$PACKAGE" "$RUNNER_TEMP/pub-archive"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-archive
+          path: ${{ runner.temp }}/pub-archive/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
+    needs: check
+    environment: pub-dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ env.DART_VERSION }}
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.archive }}
+          path: ${{ runner.temp }}
+      - env:
+          PACKAGE: ${{ needs.check.outputs.package }}
+        run: dart pub publish --from-archive="$RUNNER_TEMP/$PACKAGE.tar.gz" --force

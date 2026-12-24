@@ -1,4 +1,12 @@
-include: package:flutter_lints/flutter.yaml
+include: package:lints/recommended.yaml
 
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+formatter:
+  page_width: 80
+
+analyzer:
+  # Analyze the native package separately after its own dart pub get.
+  exclude:
+    - packages/diffie_hellman_native/**
+
+linter:
+  rules:

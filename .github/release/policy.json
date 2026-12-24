@@ -15,8 +15,18 @@
     "chore": "none"
   },
   "packages": {
-    "diffie_hellman": {"path": "", "initial": "2.2.0", "previous": "2.1.0"},
-    "diffie_hellman_native": {"path": "packages/diffie_hellman_native/", "initial": "0.1.0", "previous": null}
+    "diffie_hellman": {
+      "path": "",
+      "tag_prefix": "v",
+      "initial": "2.2.0",
+      "previous": "2.1.0"
+    },
+    "diffie_hellman_native": {
+      "path": "packages/diffie_hellman_native/",
+      "tag_prefix": "pub-diffie_hellman_native-v",
+      "initial": "0.1.0",
+      "previous": null
+    }
   },
   "bootstrap": {
     "source": "f4a32019dd76496fb28d1084bcd8532d521f0713",

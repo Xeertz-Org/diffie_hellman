@@ -8,7 +8,7 @@ import sys
 from plan import POLICY, STATE, ancestor, exists, git, plan, read, require
 
 
-def api(endpoint, *, method=None, **data):
+def api(endpoint, *, method=None, token=None, **data):
     command = [
         "gh",
         "api",
@@ -21,7 +21,11 @@ def api(endpoint, *, method=None, **data):
     if data:
         command.extend(["--input", "-"])
     return json.loads(
-        subprocess.check_output(command, input=json.dumps(data).encode() if data else None)
+        subprocess.check_output(
+            command,
+            input=json.dumps(data).encode() if data else None,
+            env={**os.environ, "GH_TOKEN": token} if token else None,
+        )
     )
 
 

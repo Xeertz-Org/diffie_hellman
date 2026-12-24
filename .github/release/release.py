@@ -41,14 +41,18 @@ def approved(sha):
     return release.state["packages"]
 
 
+def verify_tag(ref, sha):
+    require(api("git/ref/tags/" + ref)["object"]["sha"] == sha, "Tag already used")
+
+
 def dispatch(sha):
     require(ancestor(sha, "origin/master"), "Release must be in master history")
     for name, value in approved(sha).items():
         ref = tag(name, value)
         refs = api(f"git/matching-refs/tags/{ref}")
         if not any(item["ref"] == "refs/tags/" + ref for item in refs):
-            api("git/refs", ref="refs/tags/" + ref, sha=sha)
-        require(api("git/ref/tags/" + ref)["object"]["sha"] == sha, "Tag already used")
+            api("git/refs", ref="refs/tags/" + ref, sha=sha, token=os.environ.get("TAG_TOKEN"))
+        verify_tag(ref, sha)
         run = api(
             "actions/workflows/pub-publish.yml/dispatches",
             ref=ref,
@@ -120,12 +124,29 @@ def should_publish(name, value, archive):
     return False
 
 
+def release_asset(ref, sha, filename):
+    # GitHub ignores target_commitish for an existing tag. Follow the actual ref.
+    verify_tag(ref, sha)
+    metadata = api("releases/tags/" + ref)
+    require(
+        metadata["tag_name"] == ref
+        and metadata["immutable"]
+        and not metadata["draft"]
+        and not metadata["prerelease"],
+        "Unexpected GitHub release",
+    )
+    (asset,) = metadata["assets"]
+    require(asset["name"] == filename and asset["state"] == "uploaded", "Unexpected release asset")
+    return asset
+
+
 def distribute(sha, name, directory):
     """Reuse the original immutable bytes on retry, even if gzip timestamps differ."""
     value = json.loads(read(sha, STATE))["packages"][name]
     ref = tag(name, value)
     archive = directory / (name + ".tar.gz")
     repo = os.environ["GITHUB_REPOSITORY"]
+    verify_tag(ref, sha)
     endpoint = "releases/tags/" + ref
     found = subprocess.run(
         ["gh", "api", f"repos/{repo}/{endpoint}", "--silent"], check=False, capture_output=True
@@ -155,13 +176,7 @@ def distribute(sha, name, directory):
             text=True,
             check=True,
         )
-    release = api(endpoint)
-    require(
-        release["immutable"] and not release["draft"] and release["target_commitish"] == sha,
-        "Unexpected GitHub release",
-    )
-    (asset,) = release["assets"]
-    require(asset["name"] == archive.name, "Unexpected release asset")
+    asset = release_asset(ref, sha, archive.name)
     if found.returncode == 0:
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run(

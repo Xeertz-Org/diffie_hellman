@@ -1,0 +1,32 @@
+name: Release approved Dart packages
+
+on:
+  push:
+    branches: [master]
+    paths: [.github/release/state.json]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-packages
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: github.ref == 'refs/heads/master' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the approved merge and release packages in dependency order
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/release/release.py dispatch

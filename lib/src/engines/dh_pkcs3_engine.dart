@@ -8,16 +8,12 @@ import 'package:diffie_hellman/src/groups/dh_groups.dart';
 import 'package:diffie_hellman/src/keys/dh_key.dart';
 import 'package:diffie_hellman/src/keys/dh_private_key.dart';
 import 'package:diffie_hellman/src/keys/dh_public_key.dart';
-import 'package:diffie_hellman/src/keys/directional_keys.dart';
 import 'package:diffie_hellman/src/spec/dh_parameter.dart';
 import 'package:diffie_hellman/src/utils/dh_random_generator.dart';
 import 'package:diffie_hellman/src/utils/extensions.dart';
 import 'package:meta/meta.dart';
 
 /// Finite-field Diffie-Hellman agreement with a named or validated custom group.
-///
-/// Calls run synchronously on the caller. Use `DhSession` to run a single
-/// key pair in the background without blocking an application event loop.
 ///
 /// Generate a local pair with [generateKeyPair] or import one with
 /// [DhPkcs3Engine.fromKeyPair]. Authenticate the peer's public key in your
@@ -81,12 +77,32 @@ class DhPkcs3Engine implements DhEngine {
   /// the imported pair.
   factory DhPkcs3Engine.fromKeyPair(DhKeyPair keyPair) {
     final local = keyPair.privateKey.parameter;
-    final domain = local
-        .forKeyPair(keyPair.publicKey.parameter)
-        .forKeyAgreement;
+    final known = findKnownParameters(local.p, local.g);
+    final suppliedOrder = local.q ?? keyPair.publicKey.parameter.q;
+    // 1.x recorded q.bitLength for RFC 5114 keys. Check that length against
+    // the imported x, then use the full subgroup interval for future keys.
+    final legacyLength =
+        known != null &&
+        known.l == null &&
+        local.l == known.q!.bitLength &&
+        (suppliedOrder == null || suppliedOrder == known.q);
+    final DhParameter domain;
+    if (legacyLength) {
+      domain = known;
+    } else if (local.q == null && suppliedOrder != null) {
+      domain = DhParameter.validated(
+        p: local.p,
+        g: local.g,
+        l: local.l,
+        q: suppliedOrder,
+      );
+    } else {
+      domain = local.forKeyAgreement;
+    }
     final x = keyPair.privateKey.value;
     final declaredLength = keyPair.privateKey.parameter.l;
-    if (x < BigInt.two ||
+    if (!domain.isCompatibleWith(keyPair.publicKey.parameter) ||
+        x < BigInt.two ||
         x >= domain.q! ||
         (declaredLength != null && x.bitLength != declaredLength) ||
         keyPair.publicKey.value != domain.g.modPow(x, domain.p)) {
@@ -293,13 +309,11 @@ class DhPkcs3Engine implements DhEngine {
 ///
 /// Returned by [DhDirectionalKeyDerivation.deriveDirectionalKeys].
 /// Keep both keys private.
-final class DhDirectionalKeys implements DirectionalKeys {
+final class DhDirectionalKeys {
   /// The key for outgoing messages. It matches the other peer's [receive] key.
-  @override
   final Uint8List send;
 
   /// The key for incoming messages. It matches the other peer's [send] key.
-  @override
   final Uint8List receive;
 
   DhDirectionalKeys._({required this.send, required this.receive});
@@ -307,10 +321,6 @@ final class DhDirectionalKeys implements DirectionalKeys {
   @override
   String toString() => 'DhDirectionalKeys';
 }
-
-// Session replies have already been checked for the requested lengths.
-DhDirectionalKeys dhDirectionalKeys(Uint8List send, Uint8List receive) =>
-    DhDirectionalKeys._(send: send, receive: receive);
 
 /// Adds [deriveDirectionalKeys] to [DhPkcs3Engine] for two-way communication.
 extension DhDirectionalKeyDerivation on DhPkcs3Engine {

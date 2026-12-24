@@ -4,16 +4,20 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Check only, without publishing
+        description: Package to check
         required: true
         type: choice
         options:
           - diffie_hellman
           - diffie_hellman_native
-  push:
-    tags:
-      - 'pub-diffie_hellman-v*'
-      - 'pub-diffie_hellman_native-v*'
+      publish:
+        description: Publish an approved protected tag
+        type: boolean
+        default: false
+
+concurrency:
+  group: pub-${{ github.ref }}-${{ inputs.package }}
+  cancel-in-progress: false
 
 permissions: {}
 
@@ -22,11 +26,11 @@ env:
 
 jobs:
   check:
-    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       actions: read
+      pull-requests: read
       contents: read
       attestations: read
     outputs:
@@ -43,29 +47,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED: ${{ inputs.package }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          if [[ $GITHUB_EVENT_NAME == push ]]; then
-            [[ $GITHUB_REF_PROTECTED == true ]]
-            gh api "repos/$GITHUB_REPOSITORY/environments/pub-dev" |
-              jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length) > 0)'
-            git merge-base --is-ancestor "$GITHUB_SHA" "origin/$DEFAULT_BRANCH"
-            package=${GITHUB_REF_NAME#pub-}
-            package=${package%%-v*}
-          else
-            package=$REQUESTED
-          fi
-          case "$package" in
-            diffie_hellman) dir=. ;;
-            diffie_hellman_native) dir=packages/diffie_hellman_native ;;
-            *) exit 1 ;;
-          esac
-          version=$(awk '$1 == "version:" {print $2}' "$dir/pubspec.yaml")
-          if [[ $GITHUB_EVENT_NAME == push ]]; then
-            [[ $GITHUB_REF_NAME == "pub-$package-v$version" ]]
-          fi
-          echo "package=$package" >> "$GITHUB_OUTPUT"
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          PUBLISH: ${{ inputs.publish }}
+        run: python3 .github/release/release.py select "$REQUESTED"
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ env.DART_VERSION }}
@@ -99,7 +82,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/pub-archive"
           args=()
-          if [[ $GITHUB_EVENT_NAME == push ]]; then args+=(--release); fi
+          if [[ "${{ inputs.publish }}" == true ]]; then args+=(--release); fi
           bash .github/scripts/package.sh "${args[@]}" "$PACKAGE" "$RUNNER_TEMP/pub-archive"
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -108,9 +91,41 @@ jobs:
           path: ${{ runner.temp }}/pub-archive/
           if-no-files-found: error
 
-  publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
+  release:
+    if: inputs.publish && github.ref_type == 'tag' && github.ref_protected
     needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      publish: ${{ steps.release.outputs.publish }}
+      archive: ${{ steps.archive.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.archive }}
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: ${{ needs.check.outputs.package }}
+        run: python3 .github/release/release.py distribute "$PACKAGE" "$RUNNER_TEMP/release"
+      - id: archive
+        if: steps.release.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: approved-archive
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  publish:
+    if: needs.release.outputs.publish == 'true'
+    needs: [check, release]
     environment: pub-dev
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -123,7 +138,8 @@ jobs:
           cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ needs.check.outputs.archive }}
+          artifact-ids: ${{ needs.release.outputs.archive }}
+          merge-multiple: true
           path: ${{ runner.temp }}
       - env:
           PACKAGE: ${{ needs.check.outputs.package }}

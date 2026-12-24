@@ -1,4 +1,0 @@
-# Browser workers and the WebAssembly module are checked byte for byte.
-lib/assets/dh.mjs -text
-packages/diffie_hellman_native/lib/assets/runtime.mjs -text
-packages/diffie_hellman_native/lib/assets/crypto.wasm binary

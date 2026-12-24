@@ -1,0 +1,209 @@
+"""Validate the proposed contract before merging and recheck the exact candidate."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from plan import (
+    LEVELS,
+    NATIVE,
+    PACKAGES,
+    POLICY,
+    STATE,
+    VERSION,
+    ancestor,
+    changed,
+    exists,
+    git,
+    impacts,
+    plan,
+    read,
+    require,
+    version,
+)
+
+
+def api_level(report):
+    """Interpret dart_apitool's structured report. Reject unknown or empty output."""
+    if report == {"noChangesDetected": True}:
+        return 0
+    require(
+        report and set(report) <= {"breakingChanges", "nonBreakingChanges"},
+        "Unrecognized API report",
+    )
+
+    def walk(node):
+        if "children" in node:
+            return max(walk(child) for child in node["children"])
+        print(node["type"], node["changeDescription"])
+        return 3 if node["isBreaking"] else LEVELS.index(node["type"])
+
+    return max(walk(group) for group in report.values())
+
+
+def api_check(base, name, declared):
+    path = PACKAGES[name]["path"]
+    if not exists(base, path + "pubspec.yaml"):
+        require(name == NATIVE and declared >= 2, "New packages require a feature release")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def snapshot(rev, name):
+            root = Path(tmp).resolve() / name
+            root.mkdir()
+            # Resolve native path overrides inside each clean checkout.
+            archive = subprocess.check_output(["git", "archive", rev])
+            subprocess.run(["tar", "-x", "-C", root], input=archive, check=True)
+            return root / path
+
+        old = snapshot(base, "old")
+        new = snapshot("HEAD", "new")
+        report = Path(tmp) / "api.json"
+        subprocess.run(
+            [
+                "dart",
+                "pub",
+                "global",
+                "run",
+                "dart_apitool:main",
+                "diff",
+                "--old",
+                old,
+                "--new",
+                new,
+                "--version-check-mode",
+                "none",
+                "--report-format",
+                "json",
+                "--report-file-path",
+                report,
+                "--check-sdk-version",
+            ],
+            check=True,
+        )
+        level = api_level(json.loads(report.read_text())["report"])
+        require(level <= declared, f"{name} requires {LEVELS[level]}, declared {LEVELS[declared]}")
+
+
+def verify(base, head):
+    state = json.loads(read(head, STATE))
+    source = state["source"]
+    require(
+        re.fullmatch("[0-9a-f]{40}", source)
+        and ancestor(source, "origin/dev")
+        and ancestor(source, head)
+        and ancestor(base, head),
+        "Invalid release ancestry",
+    )
+    expected = plan(base, source)
+    require(expected.state == state, "Release metadata differs from the frozen source")
+    require(changed(source, head) == set(expected.files), "Unexpected candidate changes")
+    for path, content in expected.files.items():
+        require(read(head, path) == content, f"Unexpected changes in {path}")
+        require(
+            git("ls-tree", head, "--", path).startswith("100644 blob "),
+            f"Expected a regular release file at {path}",
+        )
+    return expected
+
+
+def declared_level(old, new):
+    if old is None:
+        return 2
+    before, after = [tuple(map(int, v.split("."))) for v in (old, new)]
+    if not before[0] and before != after:
+        return 3 if before[:2] != after[:2] else 2
+    return next((3 - i for i in range(3) if before[i] != after[i]), 0)
+
+
+def validate(event):
+    pr = event["pull_request"]
+    base, head = pr["base"]["sha"], pr["head"]["sha"]
+    branch, title = pr["head"]["ref"], pr["title"]
+    trusted = pr["head"]["repo"]["full_name"] == event["repository"]["full_name"]
+    paths = changed(base, "HEAD")
+    bootstrap = not exists(base, ".github/release/policy.json")
+    if pr["base"]["ref"] == "master":
+        if bootstrap:
+            require(trusted and branch == "ci/published-baseline", "Expected baseline PR")
+            git(
+                "diff",
+                "--exit-code",
+                POLICY["bootstrap"]["published"],
+                "HEAD",
+                "--",
+                ".",
+                ":!.github",
+                ":!AGENTS.md",
+                ":!CLAUDE.md",
+            )
+            return "baseline"
+        release = verify(base, head)
+        require(
+            trusted and branch == release.branch and title == release.title,
+            "Use the generated same-repository release PR",
+        )
+        require(
+            git("rev-parse", "HEAD^{tree}") == git("rev-parse", head + "^{tree}"),
+            "The proposed merge changes the verified tree",
+        )
+        require(
+            pr["draft"] or event["action"] == "ready_for_review",
+            "Only the Ready event can authorize this revision. Convert to draft and review the new revision.",
+        )
+        if not pr["draft"]:
+            require(
+                release.state["source"] == git("rev-parse", "origin/dev").strip(),
+                "Refresh this draft before marking it ready",
+            )
+        for name, pkg in PACKAGES.items():
+            previous = version(base, name) if exists(base, pkg["path"] + "pubspec.yaml") else None
+            api_check(base, name, declared_level(previous, version(head, name)))
+        return "draft" if pr["draft"] else "release"
+
+    master = git("rev-parse", "origin/master").strip()
+    if trusted and branch in ("master", "sync/" + master[:12]):
+        require(branch != "master" or head == master, "Stale sync branch")
+        allowed = {STATE} | {
+            pkg["path"] + file
+            for pkg in PACKAGES.values()
+            for file in ("pubspec.yaml", "CHANGELOG.md")
+        }
+        require(
+            STATE in paths and paths <= allowed and read("HEAD", STATE) == read(master, STATE),
+            "A version sync must only bring back the released metadata",
+        )
+        for name, pkg in PACKAGES.items():
+            log, spec = [pkg["path"] + key for key in ("CHANGELOG.md", "pubspec.yaml")]
+            require(read("HEAD", log) == read(master, log), "Unexpected change to release notes")
+            require(
+                read("HEAD", spec)
+                == VERSION.sub("version: " + version(master, name), read(base, spec)),
+                "A version sync cannot change package dependencies",
+            )
+        return "sync"
+    entries = impacts(title, paths)
+    require(STATE not in paths, "Only generated releases may change release state")
+    for name in PACKAGES:
+        require(version(base, name) == version("HEAD", name), "Release automation owns versions")
+        path = PACKAGES[name]["path"]
+        require(path + "CHANGELOG.md" not in paths, "Release automation owns the changelogs")
+        if any(f.startswith(path + "lib/") or f == path + "pubspec.yaml" for f in paths):
+            api_check(base, name, entries.get(name, (0, ""))[0])
+    if bootstrap:
+        require(trusted and branch == "ci/release-flow", "Install the release policy first")
+        return "activation"
+    return "development"
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        verify(*sys.argv[1:])
+    else:
+        mode = validate(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("mode=" + mode, file=out)

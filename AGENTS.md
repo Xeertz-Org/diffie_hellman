@@ -62,7 +62,8 @@ examples, documentation, reproducible workers and package previews.
    history. This maintainer action authorizes publication. The release
    workflow verifies both parents and the merged tree, creates a protected
    tag per changed package, then dispatches the package workflow on that
-   tag. The main package goes first. A maintenance release creates no tags.
+   tag. When both packages change, the main version must appear on pub.dev
+   before the native tag is created. A maintenance release creates no tags.
 4. Review the version synchronization from `master` to `dev` and squash it.
    If dependencies conflict, use `sync/<first 12 characters of master>`
    based on `dev`. Bring over the exact state and changelogs and only the
@@ -91,9 +92,9 @@ Allow workflow dispatch for this repository on the corresponding tag pattern,
 `pub-diffie_hellman_native-v{{version}}` for the optional package.
 Require the `pub-dev` environment on pub.dev and restrict the corresponding
 GitHub environment to those tag families.
-For the first native version, wait until the main version is available on
-pub.dev. Download the native GitHub Release archive, verify its digest
-against the release asset and run
+For the first native version, the package workflow summary provides the
+verified archive link and its SHA-256 digest. Download the archive from
+the GitHub Release, check the digest and run
 `dart pub publish --from-archive=diffie_hellman_native.tar.gz` once with
 the maintainer account. Transfer the package to the verified `xeertz.com`
 publisher from its Admin tab. Enable automated publishing for subsequent

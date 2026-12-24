@@ -1,0 +1,347 @@
+"""Exercise release history with isolated Git objects and no remote writes."""
+
+import io
+import os
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import check
+import prepare
+import release
+from plan import MAIN, NATIVE, PACKAGES, POLICY, bump, git, header, impacts, plan, tag
+
+
+class PolicyTest(unittest.TestCase):
+    def test_package_tag_boundaries(self):
+        self.assertEqual(tag(MAIN, "2.2.0"), "v2.2.0")
+        self.assertEqual(tag(NATIVE, "0.1.0"), "pub-diffie_hellman_native-v0.1.0")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            env = {
+                "PUBLISH": "true",
+                "GITHUB_REF_PROTECTED": "true",
+                "GITHUB_REF": "refs/tags/v2.2.0",
+                "GITHUB_OUTPUT": str(output),
+            }
+            with (
+                patch.dict(os.environ, env),
+                patch.object(release, "ancestor", return_value=True),
+                patch.object(release, "approved", return_value={MAIN: "2.2.0", NATIVE: "0.1.0"}),
+            ):
+                release.select("head", MAIN)
+                self.assertIn("package=diffie_hellman\n", output.read_text())
+                with self.assertRaises(ValueError):
+                    release.select("head", NATIVE)
+                for ref in [
+                    "refs/heads/v2.2.0",
+                    "refs/tags/v2.2.1",
+                    "refs/tags/diffie_hellman-v2.2.0",
+                    "refs/tags/pub-diffie_hellman_native-v0.1.0",
+                ]:
+                    os.environ["GITHUB_REF"] = ref
+                    with self.subTest(ref=ref), self.assertRaises(ValueError):
+                        release.select("head", MAIN)
+                os.environ.update(GITHUB_REF=env["GITHUB_REF"], GITHUB_REF_PROTECTED="false")
+                with self.assertRaises(ValueError):
+                    release.select("head", MAIN)
+
+    def test_release_points_to_the_reviewed_tag(self):
+        ref = tag(MAIN, "2.2.0")
+        # GitHub can report the default branch when the tag was already created.
+        metadata = {
+            "target_commitish": "master",
+            "tag_name": ref,
+            "immutable": True,
+            "draft": False,
+            "prerelease": False,
+            "assets": [{"name": MAIN + ".tar.gz", "state": "uploaded", "digest": "expected"}],
+        }
+
+        def api(endpoint):
+            if endpoint == "git/ref/tags/" + ref:
+                return {"object": {"sha": remote}}
+            self.assertEqual(endpoint, "releases/tags/" + ref)
+            return metadata
+
+        with patch.object(release, "api", side_effect=api):
+            remote = "reviewed"
+            self.assertEqual(
+                release.release_asset(ref, remote, MAIN + ".tar.gz")["digest"], "expected"
+            )
+            for key, bad in [
+                ("tag_name", "v2.2.1"),
+                ("immutable", False),
+                ("draft", True),
+                ("prerelease", True),
+                ("assets", []),
+                ("assets", [{"name": "other", "state": "uploaded"}]),
+            ]:
+                with (
+                    self.subTest(key=key),
+                    patch.dict(metadata, {key: bad}),
+                    self.assertRaises(ValueError),
+                ):
+                    release.release_asset(ref, remote, MAIN + ".tar.gz")
+            remote = "other"
+            with self.assertRaises(ValueError):
+                release.release_asset(ref, "reviewed", MAIN + ".tar.gz")
+
+    def test_title_levels(self):
+        for level, types in enumerate(
+            ["docs test ci style chore", "fix perf refactor build revert", "feat"]
+        ):
+            for kind in types.split():
+                with self.subTest(kind=kind):
+                    title = kind + "(keys): encode keys"
+                    self.assertEqual(header(title)[0], level)
+                    self.assertEqual(header(title.replace("):", ")!:"))[0], 3)
+                    self.assertEqual(header(title + " (#321)", retained=True), header(title))
+
+    def test_malformed_headers(self):
+        valid = "fix(keys): " + "x" * 61
+        self.assertEqual(header(valid)[0], 1)
+        for title in [
+            valid + "x",
+            "fix: abc",
+            "unknown(x): omit",
+            "ci(a): No",
+            "feat(a): adds",
+            "fix(): no",
+            "fix(a): end.",
+            "fix(a): foo\nbar",
+        ]:
+            with self.subTest(title=title), self.assertRaises(ValueError):
+                header(title)
+
+    def test_bump(self):
+        for current, expected in {
+            "2.3.4": ["2.3.4", "2.3.5", "2.4.0", "3.0.0"],
+            "0.1.4": ["0.1.4", "0.1.5", "0.1.5", "0.2.0"],
+        }.items():
+            for level, new in enumerate(expected):
+                self.assertEqual(bump(current, level), new)
+                self.assertGreaterEqual(check.declared_level(current, new), level)
+
+    def test_package_ownership(self):
+        for path, expected in [
+            ("lib/src/a.dart", MAIN),
+            ("tool/ecdh_worker.dart", NATIVE),
+            ("packages/diffie_hellman_native/hook/build.dart", NATIVE),
+        ]:
+            self.assertEqual(set(impacts("fix(key): repair", [path])), {expected})
+            with self.assertRaises(ValueError):
+                impacts("ci(key): repair", [path])
+        self.assertFalse(impacts("docs(guide): explain", ["README.md"]))
+
+    def test_api_report(self):
+        self.assertEqual(check.api_level({"noChangesDetected": True}), 0)
+        for breaking, expected in [(False, 2), (True, 3)]:
+            item = {"type": "minor", "isBreaking": breaking, "changeDescription": "example"}
+            group = "breakingChanges" if breaking else "nonBreakingChanges"
+            self.assertEqual(check.api_level({group: {"children": [item]}}), expected)
+        for invalid in [{}, {"unknown": True}, {"nonBreakingChanges": {"children": []}}]:
+            with self.assertRaises(ValueError):
+                check.api_level(invalid)
+
+
+class HistoryTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(tmp.name)
+        git("init", "-q", "-b", "dev")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.invalid")
+        git("config", "commit.gpgsign", "false")
+        self.base = self.commit(
+            "published", {"pubspec.yaml": "version: 2.1.0\n", ".github/release/policy.json": "{}"}
+        )
+        self.ref("master", self.base)
+        files = {}
+        for pkg in PACKAGES.values():
+            files[pkg["path"] + "pubspec.yaml"] = f"version: {pkg['initial']}\n"
+            files[pkg["path"] + "CHANGELOG.md"] = f"## {pkg['initial']}\n\n- First\n"
+        self.source = self.commit("previous history", files)
+        self.ref("dev", self.source)
+        override = patch.dict(POLICY["bootstrap"], source=self.source)
+        override.start()
+        self.addCleanup(override.stop)
+
+    def ref(self, name, sha):
+        git("update-ref", "refs/remotes/origin/" + name, sha)
+
+    def commit(self, title, files):
+        for key, value in files.items():
+            path = Path(key)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(value)
+        git("add", ".")
+        git("commit", "-qm", title)
+        return git("rev-parse", "HEAD").strip()
+
+    def test_release_freeze_sync_and_next_cycle(self):
+        first = plan(self.base, self.source)
+        self.assertEqual(first.state["packages"], {MAIN: "2.2.0", NATIVE: "0.1.0"})
+        git("switch", "-qc", "candidate")
+        head = self.commit("prepare", first.files)
+        git("switch", "-q", "dev")
+        self.commit("fix(keys): correct export (#42)", {"lib/a.dart": "1"})
+        tip = self.commit("feat(keys): support import", {"lib/b.dart": "2"})
+        self.ref("dev", tip)
+        self.assertEqual(check.verify(self.base, head), first)
+        with (
+            patch.object(prepare, "proposal", return_value={"draft": False}),
+            patch.object(prepare, "api") as api,
+        ):
+            prepare.prepare()
+            api.assert_not_called()
+        self.ref("master", head)
+        with patch.object(prepare, "open_pr") as request:
+            prepare.prepare()
+            self.assertEqual(request.call_args.args[:2], ("master", "dev"))
+        self.commit("chore(release): synchronize published versions", first.files)
+        source = self.commit(
+            "fix(native): repair loader", {PACKAGES[NATIVE]["path"] + "hook/build.dart": "3"}
+        )
+        self.ref("dev", source)
+        second = plan(head, source)
+        self.assertEqual(second.state["packages"], {MAIN: "2.3.0", NATIVE: "0.1.1"})
+        self.assertIn("keys: correct export", second.files["CHANGELOG.md"])
+        self.assertNotIn("#42", second.files["CHANGELOG.md"])
+        self.commit("prepare", second.files)
+        candidate = git(
+            "commit-tree", "HEAD^{tree}", "-p", head, "-p", source, "-m", "prepare"
+        ).strip()
+        git("switch", "-q", "--detach", candidate)
+        self.assertEqual(check.verify(head, candidate), second)
+        merged = git(
+            "commit-tree", "HEAD^{tree}", "-p", head, "-p", candidate, "-m", "release"
+        ).strip()
+        pr = {
+            "number": 1,
+            "base": {"ref": "master"},
+            "head": {"sha": candidate, "ref": second.branch},
+            "merged_at": "2026-01-01",
+            "merged": True,
+            "merged_by": {"login": POLICY["maintainer"]},
+        }
+        with patch.object(release, "api", side_effect=[[pr], pr]):
+            self.assertEqual(release.approved(merged), second.state["packages"])
+        pr["merged_by"]["login"] = "another"
+        with patch.object(release, "api", side_effect=[[pr], pr]), self.assertRaises(ValueError):
+            release.approved(merged)
+        altered = self.commit("tamper", {"lib/b.dart": "4"})
+        with self.assertRaises(ValueError):
+            check.verify(head, altered)
+        altered = self.commit(
+            "alter version", {"lib/b.dart": "2", "pubspec.yaml": "version: 9.0.0\n"}
+        )
+        with self.assertRaises(ValueError):
+            check.verify(head, altered)
+
+    def test_maintenance_and_independent_native_break(self):
+        first = self.commit("prepare", plan(self.base, self.source).files)
+        tip = self.commit("docs(keys): clarify usage", {"README.md": "docs"})
+        self.assertEqual(plan(first, tip).state["packages"], {})
+        tip = self.commit(
+            "refactor(native)!: remove option", {PACKAGES[NATIVE]["path"] + "hook/build.dart": "1"}
+        )
+        self.assertEqual(plan(first, tip).state["packages"], {NATIVE: "0.2.0"})
+
+    def test_withdrawn_feature_refreshes_an_existing_draft(self):
+        base = self.commit("prepare", plan(self.base, self.source).files)
+        self.ref("master", base)
+        added = self.commit("feat(client): add optional API", {"lib/sample.dart": "feature"})
+        draft = plan(base, added)
+        self.assertEqual(draft.state["packages"], {MAIN: "2.3.0"})
+        git("switch", "-qc", "proposal")
+        self.ref(draft.branch, self.commit("prepare", draft.files))
+        git("switch", "-q", "dev")
+        git("rm", "-q", "lib/sample.dart")
+        git("commit", "-qm", "revert(client): withdraw optional API")
+        reverted = git("rev-parse", "HEAD").strip()
+        self.ref("dev", reverted)
+        self.assertEqual(plan(base, reverted).state["packages"], {})
+        with (
+            patch.object(prepare, "proposal", return_value={"draft": True}),
+            self.assertRaisesRegex(ValueError, "Refresh the draft"),
+        ):
+            prepare.prepare(open_only=True)
+
+    def test_unapproved_or_conflicting_tag(self):
+        with (
+            patch.object(release, "approved", return_value={MAIN: "2.2.0"}),
+            patch.object(release, "api") as api,
+        ):
+            api.side_effect = [
+                [{"ref": "refs/tags/" + tag(MAIN, "2.2.0")}],
+                {"object": {"sha": "different"}},
+            ]
+            with self.assertRaisesRegex(ValueError, "Tag already used"):
+                release.dispatch(self.base)
+            self.assertEqual(api.call_count, 2)
+        with self.assertRaises(ValueError):
+            release.dispatch(self.source)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    def test_initial_native_archive_and_retry(self, output):
+        with patch.object(release, "pub_info", return_value=None):
+            self.assertFalse(release.should_publish(NATIVE, "0.1.0", None))
+            self.assertIn("First publication", output.getvalue())
+            with self.assertRaises(ValueError):
+                release.should_publish(NATIVE, "0.1.1", None)
+
+        def pack(path):
+            with tarfile.open(path, "w:gz") as archive:
+                archive.add("pubspec.yaml")
+
+        pack("package.tar.gz")
+        with (
+            patch.object(release, "pub_info", return_value={"versions": [{"version": "2.2.0"}]}),
+            patch.object(
+                release.urllib.request, "urlretrieve", side_effect=lambda url, path: pack(path)
+            ),
+        ):
+            self.assertTrue(release.should_publish(MAIN, "2.3.0", None))
+            self.assertFalse(release.should_publish(MAIN, "2.2.0", "package.tar.gz"))
+            Path("pubspec.yaml").write_text("different")
+            with self.assertRaises(ValueError):
+                release.should_publish(MAIN, "2.2.0", "package.tar.gz")
+            self.assertIn("Already published and verified", output.getvalue())
+
+    def test_dispatch_in_order_and_stop_on_error(self):
+        calls = []
+
+        def github(endpoint, **data):
+            if endpoint.startswith("git/matching"):
+                return []
+            if endpoint == "git/refs":
+                self.assertEqual(data["token"], "temporary")
+                return {}
+            if endpoint.startswith("git/ref/"):
+                return {"object": {"sha": self.base}}
+            if endpoint.endswith("/dispatches"):
+                self.assertNotIn("token", data)
+                calls.append(data["inputs"]["package"])
+                return {"workflow_run_id": 12, "html_url": "dry run"}
+            self.assertEqual(endpoint, "actions/runs/12")
+            return {"status": "completed", "conclusion": outcome}
+
+        with (
+            patch.object(release, "approved", return_value={MAIN: "2.2.0", NATIVE: "0.1.0"}),
+            patch.object(release, "api", side_effect=github),
+            patch.object(release.time, "sleep"),
+            patch.dict(os.environ, TAG_TOKEN="temporary"),
+        ):
+            outcome = "failure"
+            with self.assertRaises(ValueError):
+                release.dispatch(self.base)
+            self.assertEqual(calls, [MAIN])
+            calls.clear()
+            outcome = "success"
+            release.dispatch(self.base)
+            self.assertEqual(calls, [MAIN, NATIVE])

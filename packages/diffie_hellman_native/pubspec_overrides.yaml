@@ -1,4 +1,0 @@
-# Test the two packages together from this checkout.
-dependency_overrides:
-  diffie_hellman:
-    path: ../..

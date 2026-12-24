@@ -4,7 +4,7 @@ import 'package:hooks/hooks.dart';
 
 enum Distribution { source, fetch, local }
 
-const defaultDistribution = Distribution.fetch;
+const defaultDistribution = Distribution.source;
 const _prefix = 'hooks.user_defines.diffie_hellman_native';
 
 final class BuildOptions {
@@ -17,16 +17,14 @@ final class BuildOptions {
   factory BuildOptions.parse(
     HookInputUserDefines defines, {
     required bool acceptsPrebuilt,
-    required bool published,
   }) {
-    final requested = defines['build_mode'];
-    final needsSource =
-        !acceptsPrebuilt ||
-        defines['openssl_archive'] != null ||
-        (!published && defines['release_base_url'] == null);
-    final mode = requested == null
-        ? (needsSource ? Distribution.source : defaultDistribution)
-        : Distribution.values.asNameMap()[requested];
+    final mode = switch (defines['build_mode']) {
+      null when !acceptsPrebuilt || defines['openssl_archive'] != null =>
+        Distribution.source,
+      null when defines['release_base_url'] != null => Distribution.fetch,
+      null => defaultDistribution,
+      final name => Distribution.values.asNameMap()[name],
+    };
     if (mode == null) {
       throw ArgumentError(
         '$_prefix.build_mode must be source, fetch or local.',

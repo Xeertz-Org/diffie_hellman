@@ -12,7 +12,6 @@ import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
 import '../hook/src/openssl_source.dart';
 import '../hook/src/openssl_target.dart';
-import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
@@ -415,23 +414,6 @@ void main() {
       expect(target?.filename, 'libcrypto-windows-${arch.name}.dll');
       expect(target?.acceptsPrebuilt(code), isTrue);
       await _buildWithMissingArchive([windows], features: const []);
-      if (publishedRelease != releaseTag) {
-        expect(hasPublishedBinary(target!), isFalse);
-        if (!Platform.isWindows) {
-          // A source build needs a Windows host. A download would fail differently.
-          await expectLater(_build([windows], {}), throwsUnsupportedError);
-        }
-        await expectLater(
-          _build([windows], {'build_mode': 'fetch'}),
-          throwsA(
-            isA<StateError>().having(
-              (error) => error.message,
-              'message',
-              contains('No published binary'),
-            ),
-          ),
-        );
-      }
       final directory = await _temporary();
       final dll = File.fromUri(directory.uri.resolve(target!.filename));
       await dll.writeAsBytes([1, 2, 3]);
@@ -451,20 +433,30 @@ void main() {
     });
   }
 
-  test('defaults to downloads only for compatible builds', () {
+  test('builds from source until the verified release is available', () {
     final defines = _input(mac).userDefines;
-    expect(hasPublishedBinary(NativeTarget.macosArm64), isTrue);
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true, published: false).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
       Distribution.source,
     );
     expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: true, published: true).mode,
-      Distribution.fetch,
-    );
-    expect(
-      BuildOptions.parse(defines, acceptsPrebuilt: false, published: true).mode,
+      BuildOptions.parse(defines, acceptsPrebuilt: false).mode,
       Distribution.source,
+    );
+  });
+
+  test('an HTTPS mirror selects verified downloads on compatible builds', () {
+    const url = 'https://example.org/libcrypto';
+    final input = _input(mac, defines: {'release_base_url': url});
+    final options = BuildOptions.parse(
+      input.userDefines,
+      acceptsPrebuilt: true,
+    );
+    expect(options.mode, Distribution.fetch);
+    expect(options.mirror, Uri.parse('$url/'));
+    expect(
+      () => BuildOptions.parse(input.userDefines, acceptsPrebuilt: false),
+      throwsArgumentError,
     );
   });
 
@@ -660,6 +652,14 @@ Future<void> _buildWithMissingArchive(
   'openssl_archive': 'missing.tar.gz',
 });
 
+PackageUserDefines _userDefines(Directory root, Map<String, Object?> defines) =>
+    PackageUserDefines(
+      workspacePubspec: PackageUserDefinesSource(
+        defines: defines,
+        basePath: root.uri,
+      ),
+    );
+
 Future<void> _build(
   List<CodeAssetExtension> extensions,
   Map<String, Object?> defines,
@@ -668,12 +668,7 @@ Future<void> _build(
   await testBuildHook(
     mainMethod: hook.main,
     extensions: extensions,
-    userDefines: PackageUserDefines(
-      workspacePubspec: PackageUserDefinesSource(
-        defines: defines,
-        basePath: temporary.uri,
-      ),
-    ),
+    userDefines: _userDefines(temporary, defines),
     check: (_, output) {
       expect(output.dependencies, isEmpty);
       expect(output.assets.encodedAssets, isEmpty);
@@ -687,7 +682,10 @@ Future<Directory> _temporary() async {
   return dir;
 }
 
-BuildInput _input(CodeAssetExtension extension) {
+BuildInput _input(
+  CodeAssetExtension extension, {
+  Map<String, Object?>? defines,
+}) {
   final temporary = Directory.systemTemp.createTempSync('ecdh_target_');
   addTearDown(() => temporary.delete(recursive: true));
   final input = BuildInputBuilder()
@@ -696,6 +694,7 @@ BuildInput _input(CodeAssetExtension extension) {
       packageName: 'diffie_hellman_native',
       outputDirectoryShared: temporary.uri,
       outputFile: temporary.uri.resolve('output.json'),
+      userDefines: defines == null ? null : _userDefines(temporary, defines),
     )
     ..setupBuildInput()
     ..config.setupBuild(linkingEnabled: false)

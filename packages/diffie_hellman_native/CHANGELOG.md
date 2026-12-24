@@ -12,8 +12,7 @@
   `dart run diffie_hellman_native:web` in a Dart web app.
 - Select `build_mode: source`, `local` or `fetch` independently of features.
   Verify the size and SHA-256 digest of each prebuilt file, including cached
-  downloads and copies from an HTTPS mirror. Compatible targets use
-  `fetch` by default. Windows uses `source` until the DLLs are published.
+  downloads and copies from an HTTPS mirror.
 - Distribute `libcrypto-<target>` binaries, the ECDH browser worker, the
   WebAssembly module and redistribution notices with checksums under
   `libcrypto-ecdh` release tags.

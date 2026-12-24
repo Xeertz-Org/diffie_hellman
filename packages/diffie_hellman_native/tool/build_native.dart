@@ -9,7 +9,6 @@ import 'package:hooks/hooks.dart';
 import '../hook/build.dart' as hook;
 import '../hook/src/build_options.dart';
 import '../hook/src/native_target.dart';
-import '../hook/src/prebuilt.dart';
 import '../hook/src/prebuilt.g.dart';
 import '../hook/src/windows.dart';
 
@@ -22,9 +21,7 @@ Future<void> main(List<String> args) async {
           ['--verify-local', _]) {
     final remote = args.first != '--verify-local';
     final forPub = args.first == '--verify-pub';
-    if (forPub &&
-        (defaultDistribution != Distribution.fetch ||
-            publishedRelease != releaseTag)) {
+    if (forPub && defaultDistribution != Distribution.fetch) {
       throw StateError('Enable verified downloads before publishing to Pub.');
     }
     if (remote && args.length == 2 && args.last != releaseTag) {
@@ -87,8 +84,6 @@ Future<void> _verify(
         basePath: Directory.current.uri,
         defines: {
           if (!forPub) 'build_mode': directory == null ? 'fetch' : 'local',
-          if (!forPub && directory == null)
-            'release_base_url': releaseDirectory.toString(),
           'local_path': ?directory,
         },
       ),

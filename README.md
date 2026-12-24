@@ -60,11 +60,10 @@ in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
 to remove the old framework.
 
 Use `build_mode` under the same settings to choose how the native library
-is supplied. The default `fetch` downloads and verifies a library for each
-published target at build time. Until the Windows binaries are published,
-Windows uses `source` by default. Set `release_base_url` for an HTTPS mirror,
-use `local` with `local_path` for offline builds or choose `source` to compile
-OpenSSL. Native builds need no runtime download.
+is supplied. This release candidate uses `source` to compile OpenSSL by
+default. Use `local` with `local_path` for offline builds or select `fetch`
+for a published binary. Set `release_base_url` for an HTTPS mirror.
+Native builds need no runtime download.
 
 ## Choosing an engine or a session
 

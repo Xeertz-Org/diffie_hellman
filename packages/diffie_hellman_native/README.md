@@ -222,17 +222,14 @@ There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `source` (default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` (published targets) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-While the Windows release is under review, Windows builds default to
-`source`. To use the candidate DLLs, select `local` with the matching files
-or `fetch` with a verified HTTPS mirror. Public downloads on other platforms
-continue to use the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
-at build time. When the deployment version or sanitizer needs a custom
-build, the hook selects `source` unless a mode is explicit. Flutter still
-needs the tools for building and signing the app.
+This release candidate defaults to `source` until the new binaries are
+published and verified. To try the candidate, select `local` with matching
+files or `fetch` with an HTTPS mirror. Flutter still needs the tools for
+building and signing the app.
 
 #### Use local binaries
 
@@ -271,7 +268,8 @@ device. For targets with a compiler sanitizer enabled, select `source`.
 
 By default `fetch` uses the versioned GitHub release. To use a private mirror,
 provide its HTTPS directory containing those same files. Omit credentials,
-query strings and fragments. The example uses a placeholder host.
+query strings and fragments. On compatible targets, setting `release_base_url`
+alone selects `fetch`. The example uses a placeholder host.
 
 ```yaml
 hooks:
@@ -570,10 +568,8 @@ of the Dart package version. Start with `r1` for each OpenSSL version. For a
 new build of the same version, increment `_revision` in
 `tool/prepare_release.dart`. Reuse the same release only when all distributed
 files are unchanged, including browser files and notices.
-When adding a target, keep unchanged binaries on the published release
-only if every existing digest matches. Build unpublished targets from
-source by default. For changes to existing binaries, stage the entire
-release with `defaultDistribution` set to `Distribution.source`.
+Stage a new binary release with `defaultDistribution` set to
+`Distribution.source` so checkouts can build before the files are public.
 
 Run `Native release candidates` on the protected default branch. If Apple
 silicon runners are unavailable, select **Build Apple targets on Intel Macs**.
@@ -651,9 +647,8 @@ bash .github/scripts/native-release.sh --verify libcrypto-ecdh-4.1.1-r1
 ```
 
 Keep published assets unchanged. A change to the binaries requires a new
-binary tag. After successful verification, set `publishedRelease`
-in `hook/src/prebuilt.dart` to the exact tag just verified. Enable
-`Distribution.fetch` for all supported targets. Update the installation
+binary tag. After successful verification, set `defaultDistribution` in
+`hook/src/build_options.dart` to `Distribution.fetch`. Update the installation
 notes and changelog, then rerun the tests and package checks.
 
 ### Check and publish the Dart packages

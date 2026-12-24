@@ -45,6 +45,33 @@ def api_level(report):
     return max(walk(group) for group in report.values())
 
 
+def compare_snapshots(old, new, report):
+    tool = Path(__file__).resolve().with_name("api")
+    subprocess.run(["dart", "run", "include_overrides.dart", old, new], cwd=tool, check=True)
+    subprocess.run(
+        [
+            "dart",
+            "run",
+            "dart_apitool:main",
+            "diff",
+            "--old",
+            old,
+            "--new",
+            new,
+            "--version-check-mode",
+            "none",
+            "--report-format",
+            "json",
+            "--report-file-path",
+            report,
+            "--check-sdk-version",
+        ],
+        cwd=tool,
+        check=True,
+    )
+    return api_level(json.loads(report.read_text())["report"])
+
+
 def api_check(base, name, declared):
     path = PACKAGES[name]["path"]
     if not exists(base, path + "pubspec.yaml"):
@@ -62,30 +89,7 @@ def api_check(base, name, declared):
 
         old = snapshot(base, "old")
         new = snapshot("HEAD", "new")
-        report = Path(tmp) / "api.json"
-        subprocess.run(
-            [
-                "dart",
-                "pub",
-                "global",
-                "run",
-                "dart_apitool:main",
-                "diff",
-                "--old",
-                old,
-                "--new",
-                new,
-                "--version-check-mode",
-                "none",
-                "--report-format",
-                "json",
-                "--report-file-path",
-                report,
-                "--check-sdk-version",
-            ],
-            check=True,
-        )
-        level = api_level(json.loads(report.read_text())["report"])
+        level = compare_snapshots(old, new, Path(tmp) / "api.json")
         require(level <= declared, f"{name} requires {LEVELS[level]}, declared {LEVELS[declared]}")
 
 

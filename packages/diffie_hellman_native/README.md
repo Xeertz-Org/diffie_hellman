@@ -79,14 +79,14 @@ There is no network access at runtime and no system OpenSSL dependency.
 
 | `build_mode` | Input | When to use it |
 |---|---|---|
-| `source` (default) | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
+| `source` | Official OpenSSL 4.1.1 source, optionally from `openssl_archive` | Compile for your deployment environment |
 | `local` | `local_path` to a pinned file or a directory of release files | Offline or centrally provisioned builds |
-| `fetch` | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
+| `fetch` (default) | One pinned library per target, optionally from `release_base_url` | Reuse a prebuilt library without compiling OpenSSL |
 
-The `fetch` mode downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
-at build time once the release is available. While preparing the release,
-the hook builds from source by default. Flutter still needs the tools for
-building and signing the app.
+The default downloads the [verified binaries](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-4.1.1-r1)
+at build time. When the deployment version or sanitizer needs a custom
+build, the hook selects `source` unless a mode is explicit. Flutter still
+needs the tools for building and signing the app.
 
 #### Use local binaries
 
@@ -177,7 +177,8 @@ the library automatically.
 
 ## Native library
 
-The source build compiles the verified OpenSSL source into a static archive. It links
+Xeertz-Org builds the release files from the same verified **OpenSSL** sources
+as the local build. The build first creates a static `libcrypto` archive. It links
 the required code into a platform-specific dynamic library with a private,
 versioned set of exported symbols. The main package uses Dart's foreign
 function interface (`dart:ffi`) to call these functions directly. It checks

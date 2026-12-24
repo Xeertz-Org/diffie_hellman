@@ -146,7 +146,7 @@ def notes(items):
 
 
 def tag(name, value):
-    return f"pub-{name}-v{value}"
+    return PACKAGES[name]["tag_prefix"] + value
 
 
 @dataclass

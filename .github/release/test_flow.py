@@ -14,6 +14,39 @@ from plan import MAIN, NATIVE, PACKAGES, POLICY, bump, git, header, impacts, pla
 
 
 class PolicyTest(unittest.TestCase):
+    def test_package_tag_boundaries(self):
+        self.assertEqual(tag(MAIN, "2.2.0"), "v2.2.0")
+        self.assertEqual(tag(NATIVE, "0.1.0"), "pub-diffie_hellman_native-v0.1.0")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "output"
+            env = {
+                "PUBLISH": "true",
+                "GITHUB_REF_PROTECTED": "true",
+                "GITHUB_REF": "refs/tags/v2.2.0",
+                "GITHUB_OUTPUT": str(output),
+            }
+            with (
+                patch.dict(os.environ, env),
+                patch.object(release, "ancestor", return_value=True),
+                patch.object(release, "approved", return_value={MAIN: "2.2.0", NATIVE: "0.1.0"}),
+            ):
+                release.select("head", MAIN)
+                self.assertIn("package=diffie_hellman\n", output.read_text())
+                with self.assertRaises(ValueError):
+                    release.select("head", NATIVE)
+                for ref in [
+                    "refs/heads/v2.2.0",
+                    "refs/tags/v2.2.1",
+                    "refs/tags/diffie_hellman-v2.2.0",
+                    "refs/tags/pub-diffie_hellman_native-v0.1.0",
+                ]:
+                    os.environ["GITHUB_REF"] = ref
+                    with self.subTest(ref=ref), self.assertRaises(ValueError):
+                        release.select("head", MAIN)
+                os.environ.update(GITHUB_REF=env["GITHUB_REF"], GITHUB_REF_PROTECTED="false")
+                with self.assertRaises(ValueError):
+                    release.select("head", MAIN)
+
     def test_title_levels(self):
         for level, types in enumerate(
             ["docs test ci style chore", "fix perf refactor build revert", "feat"]

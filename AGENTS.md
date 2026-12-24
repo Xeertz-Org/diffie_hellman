@@ -85,7 +85,8 @@ workflow uses its own short-lived identity. Keep credentials out of Git.
 
 Configure automated publishing in each pub.dev package's Admin tab.
 Allow workflow dispatch for this repository on the corresponding tag pattern,
-`pub-diffie_hellman-v{{version}}` or `pub-diffie_hellman_native-v{{version}}`.
+`v{{version}}` for the main package (for example `v2.2.0`) and
+`pub-diffie_hellman_native-v{{version}}` for the optional package.
 Require the `pub-dev` environment on pub.dev and restrict the corresponding
 GitHub environment to those tag families.
 The first native publication requires the maintainer to download the

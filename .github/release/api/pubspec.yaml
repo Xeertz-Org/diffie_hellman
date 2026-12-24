@@ -1,0 +1,9 @@
+name: release_api_check
+publish_to: none
+environment:
+  sdk: ^3.14.5
+dependencies:
+  analyzer: 10.2.0
+  dart_apitool: 0.23.2
+dev_dependencies:
+  lints: ^6.1.0

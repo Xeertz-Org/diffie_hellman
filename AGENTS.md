@@ -37,8 +37,10 @@ OpenSSL binary releases have an independent version and verification process.
 
 ## Checks
 
-Run `python3 -m unittest discover -s .github/release -v` and
-`actionlint .github/workflows/*.yml` when changing automation. In each
+For automation changes, first run `dart pub get` in `.github/release/api`.
+From the repository root run `python3 -m unittest discover -s .github/release -v`
+and `actionlint .github/workflows/*.yml`. The API check compares public
+fields in temporary copies, including those marked `@override`. In each
 package run `dart pub get`, `dart analyze --fatal-infos` and `dart test`.
 The required check also covers minimum Dart versions, browser builds,
 examples, documentation, reproducible workers and package previews.
@@ -47,7 +49,7 @@ examples, documentation, reproducible workers and package previews.
 
 1. Each update to `dev` refreshes an isolated draft based on the last
    `master` revision. Review the diff, changelogs and package versions.
-   With organization restrictions on automated proposals, run
+   If the release App is unavailable and Actions cannot open proposals, run
    `python3 .github/release/prepare.py open` as the maintainer from an
    authenticated checkout after **Prepare release proposal** succeeds.
    This opens the prepared proposal or the requested metadata sync.

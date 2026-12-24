@@ -53,11 +53,10 @@ in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
 to remove the old framework.
 
 Use `build_mode` under the same settings to choose how the native library
-is supplied. The default `source` compiles OpenSSL while the release is being
-prepared. The `fetch` mode downloads and verifies a library for each
+is supplied. The default `fetch` downloads and verifies a library for each
 compatible target at build time. Set `release_base_url` for an HTTPS mirror,
-or use `local` with `local_path` for offline builds. The app needs no runtime
-download.
+use `local` with `local_path` for offline builds or choose `source` to compile
+OpenSSL. The app needs no runtime download.
 
 | Capability | Main package alone | With the native library |
 | --- | --- | --- |

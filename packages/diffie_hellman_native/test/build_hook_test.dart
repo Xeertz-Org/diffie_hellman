@@ -342,11 +342,11 @@ void main() {
     macOS: MacOSCodeConfig(deploymentVersion: AppleVersion(13)),
   );
 
-  test('builds from source until the verified release is available', () {
+  test('defaults to downloads only for compatible builds', () {
     final defines = _input(mac).userDefines;
     expect(
       BuildOptions.parse(defines, acceptsPrebuilt: true).mode,
-      Distribution.source,
+      Distribution.fetch,
     );
     expect(
       BuildOptions.parse(defines, acceptsPrebuilt: false).mode,

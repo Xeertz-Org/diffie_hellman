@@ -14,6 +14,7 @@
   Verify the size and SHA-256 digest of each prebuilt file, including cached
   downloads and copies from an HTTPS mirror. Compatible targets use
   `fetch` by default. Windows uses `source` until the DLLs are published.
-- Distribute `libcrypto-<target>` binaries with independent release tags
-  and links to the official source, build and checksums.
+- Distribute `libcrypto-<target>` binaries, both browser workers, the
+  WebAssembly module and redistribution notices with checksums under
+  independent release tags.
 - Export only the versioned functions required by the Dart bindings.

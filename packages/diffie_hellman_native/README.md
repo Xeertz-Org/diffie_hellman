@@ -93,6 +93,12 @@ the matching client. The shared session API also supports `DhSession`
 through the main package's separate finite-field worker. Only include
 the files for the families your web app uses.
 
+For manual deployment, the matching GitHub release includes the same
+browser files as the Dart packages. Serve `runtime.mjs` and `crypto.wasm`
+together for X25519 and X448. Use `dh.mjs` alone for finite-field sessions.
+Check the files against `SHA256SUMS` before deployment and include the
+applicable licenses and notices. Serve the files from the app's origin.
+
 The elliptic-curve worker runs
 OpenSSL 4.1.1 compiled to WebAssembly, whether the app itself is compiled
 to JavaScript or WebAssembly. Both curves, directional derivation and
@@ -555,14 +561,16 @@ dart test -p chrome -c dart2js,dart2wasm test/ecdh_session_test.dart test/web_as
 the pair and its manifest after a reviewed change. For an offline rebuild
 append `--openssl-archive=/path/to/openssl-4.1.1.tar.gz`. Keep the toolchain,
 worker dependencies and [notices](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/third_party/web/NOTICE.txt) in sync.
-Release the pair with the Dart package, separately from native binary tags.
+The release procedure copies these exact files alongside the native
+libraries. Include the finite-field worker from the same checkout.
 
 ### Prepare a binary release
 
 Binary tags follow `libcrypto-<OpenSSL version>-r<revision>`, independently
 of the Dart package version. Start with `r1` for each OpenSSL version. For a
 new build of the same version, increment `_revision` in
-`tool/prepare_release.dart`. Reuse the same release for Dart-only changes.
+`tool/prepare_release.dart`. Reuse the same release only when all distributed
+files are unchanged, including browser files and notices.
 When adding a target, keep unchanged binaries on the published release
 only if every existing digest matches. Build unpublished targets from
 source by default. For changes to existing binaries, stage the entire
@@ -574,7 +582,8 @@ This changes the host for the five Apple builds. The same twelve targets and
 verification steps apply. Always review the files from the chosen run.
 
 The workflow builds all twelve targets through the same hook as an application,
-checks their exports and runs the Linux and Windows tests. Download the
+checks their exports and runs the Linux and Windows tests. It also reproduces
+the two browser workers and the WebAssembly module from source. Download the
 `release-candidate` artifact into an empty `build/candidate` directory
 in this package. Record the run ID.
 
@@ -594,8 +603,8 @@ dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/c
 Review the source revision, target platforms, exported symbols and checksums.
 Test the actual candidate binaries on their targets. Compare
 `prebuilt.g.dart.txt` with `hook/src/prebuilt.g.dart` before applying the
-proposal. The check recomputes the pins and validates the licenses and
-checksums without modifying the candidate.
+proposal. The check recomputes the pins and validates the browser files,
+licenses, notices and checksums without modifying the candidate.
 
 ```sh
 cp build/candidate/prebuilt.g.dart.txt hook/src/prebuilt.g.dart
@@ -615,8 +624,9 @@ dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-l
    Review the generated title, notes and checksums in the workflow summary.
    The notes summarize the build and link the official source release,
    build run, checksums and verification instructions. The write job uploads
-   the twelve individual libraries, `SHA256SUMS` and both licenses. It leaves
-   the proposal out of the release.
+   the twelve native libraries, `dh.mjs`, `runtime.mjs`, `crypto.wasm`,
+   `SHA256SUMS`, both licenses and the two web notices. It leaves the
+   proposal out of the release.
 4. From a clean checkout of the reviewed revision, run the following at
    the repository root with Bash, Dart, GitHub CLI (`gh`), `jq` and `shasum`.
    Use a maintainer account with administrative read access to check
@@ -629,8 +639,8 @@ bash .github/scripts/native-release.sh --check libcrypto-4.1.1-r2
 bash .github/scripts/native-release.sh --publish libcrypto-4.1.1-r2
 ```
 
-Publication checks all 15 attachments again, verifies the GitHub release
-attestation and checks all twelve public downloads against the reviewed pins.
+Publication checks every attachment again, verifies the GitHub release
+attestation and tests all twelve native downloads against the reviewed pins.
 Avoid concurrent edits to the draft. If you edit the release notes, check
 that the tag and target commit are still correct before publishing.
 GitHub may take a few seconds to issue the attestation. The script retries

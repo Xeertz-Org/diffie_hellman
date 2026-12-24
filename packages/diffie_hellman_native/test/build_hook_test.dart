@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
 import 'package:hooks/hooks.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
@@ -44,6 +47,11 @@ void main() {
       expect(summary, contains('Android, iOS, Linux, macOS and Windows'));
       expect(summary, contains('X25519 and X448'));
       expect(summary, contains('`$libraryName`'));
+      expect(body, contains('WebAssembly'));
+      expect(body, contains('README.md#browser-setup'));
+      for (final name in ['dh.mjs', ...webAssetHashes.keys]) {
+        expect(body, contains('`$name`'));
+      }
       final text = body.replaceAll(']($repo/', '](');
       expect(text.toLowerCase(), isNot(contains('xeertz-org')));
       expect(body, contains('official **OpenSSL** $opensslVersion sources'));
@@ -148,6 +156,45 @@ void main() {
         ),
       );
       expect(await sums.readAsString(), original);
+    });
+
+    test('checks each browser file and notice against its package', () async {
+      final dir = await outputs();
+      await release.main([dir.path]);
+      final sums = await File.fromUri(dir.uri.resolve('SHA256SUMS'))
+          .readAsLines();
+      final main = await Isolate.resolvePackageUri(
+        Uri.parse('package:diffie_hellman/diffie_hellman.dart'),
+      );
+      Future<String> digest(Uri uri) async =>
+          sha256.convert(await File.fromUri(uri).readAsBytes()).toString();
+      const notice = 'third_party/web/NOTICE.txt';
+      final expected = {
+        ...webAssetHashes,
+        'dh.mjs': await digest(main!.resolve('assets/dh.mjs')),
+        'NOTICE-dh.txt': await digest(main.resolve('../$notice')),
+        'NOTICE-ecdh.txt': await digest(File(notice).absolute.uri),
+      };
+      for (final MapEntry(key: name, value: hash) in expected.entries) {
+        final file = File.fromUri(dir.uri.resolve(name));
+        final bytes = await file.readAsBytes();
+        expect(sha256.convert(bytes).toString(), hash, reason: name);
+        expect(sums, contains('$hash  $name'));
+        bytes[0] ^= 1;
+        await file.writeAsBytes(bytes);
+        await expectLater(
+          release.main(['--check', dir.path]),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'reason',
+              contains(name),
+            ),
+          ),
+        );
+        bytes[0] ^= 1;
+        await file.writeAsBytes(bytes);
+      }
     });
   });
 

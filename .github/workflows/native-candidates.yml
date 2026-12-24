@@ -73,8 +73,27 @@ jobs:
           path: packages/diffie_hellman_native/build/candidate/
           if-no-files-found: error
 
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: ${{ env.DART_VERSION }}
+          cache: false
+      - name: Reproduce both workers and the OpenSSL WebAssembly module
+        run: |
+          bash .github/scripts/dh-worker.sh --check
+          bash .github/scripts/verify-web.sh
+
   assemble:
-    needs: build
+    needs: [build, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

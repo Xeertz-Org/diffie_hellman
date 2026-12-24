@@ -32,15 +32,17 @@ Map<String, String> releaseNotes(String runId) {
   final body =
       '''
 Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux, macOS and Windows.
-Each binary exports only the functions `$libraryName` needs for X25519 and X448.
+Each native binary exports only the functions `$libraryName` needs for X25519 and X448.
 
-[Build]($build) · [Checksums]($checksums) · [Platforms]($package/README.md#use-local-binaries) · [Verify a file](https://cli.github.com/manual/gh_release_verify-asset)
+For browsers, use `runtime.mjs` with `crypto.wasm` (OpenSSL WebAssembly) for X25519 and X448. The separate `dh.mjs` worker runs finite-field Diffie-Hellman in Dart.
+
+[Build]($build) · [Checksums]($checksums) · [Platforms]($package/README.md#use-local-binaries) · [Browser setup]($package/README.md#browser-setup) · [Verify a file](https://cli.github.com/manual/gh_release_verify-asset)
 
 <details>
 <summary>Verification and licenses</summary>
 
-The Dart build hook checks each binary’s size and SHA-256 digest.
-These builds use package-specific symbols. Include both licenses when redistributing the binaries.
+The Dart build hook checks each native binary’s size and SHA-256 digest.
+Verify manual downloads against `SHA256SUMS`. Redistribute the applicable licenses and web notices with the files.
 
 **OpenSSL** is a registered trademark of the OpenSSL Software Foundation.
 This project is not affiliated with or endorsed by the **OpenSSL** Project.

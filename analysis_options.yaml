@@ -3,5 +3,10 @@ include: package:lints/recommended.yaml
 formatter:
   page_width: 80
 
+analyzer:
+  # Analyze the native package separately after its own dart pub get.
+  exclude:
+    - packages/diffie_hellman_native/**
+
 linter:
   rules:

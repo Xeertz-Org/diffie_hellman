@@ -2,9 +2,9 @@ name: Pull request checks
 
 on:
   pull_request:
-    branches: [master]
-    # Include proposals retargeted to master after they were opened.
-    types: [opened, synchronize, reopened, edited]
+    branches: [dev, master]
+    # Include proposals retargeted to another protected branch after they were opened.
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
@@ -18,7 +18,40 @@ defaults:
     shell: bash
 
 jobs:
+  policy:
+    name: Release policy and public API
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      mode: ${{ steps.check.outputs.mode }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: 3.14.5
+          cache: false
+      - run: python3 -m unittest discover -s .github/release -v
+      - run: dart pub global activate dart_apitool 0.23.2
+      - id: check
+        run: python3 .github/release/check.py
+      - name: Check stored keys and derivation against the previous release in both directions
+        if: contains(fromJSON('["activation","draft","release"]'), steps.check.outputs.mode)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/release/client/compatibility.sh "$BASE"
+      - name: Verify the original published package during migration
+        if: steps.check.outputs.mode == 'baseline'
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          OPENSSL=openssl dart test -r expanded
+          dart pub publish --dry-run
+
   test:
+    if: github.event.pull_request.head.ref != 'ci/published-baseline'
     name: Test ${{ matrix.package }} (Dart ${{ matrix.sdk }})
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -61,6 +94,7 @@ jobs:
           done
 
   browser:
+    if: github.event.pull_request.head.ref != 'ci/published-baseline'
     name: Chrome (${{ matrix.compiler }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -91,6 +125,7 @@ jobs:
           dart test -p chrome -c "$COMPILER" -r expanded test/ecdh_session_test.dart test/web_assets_test.dart
 
   package:
+    if: github.event.pull_request.head.ref != 'ci/published-baseline'
     name: Verify ${{ matrix.package }} distribution
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -127,9 +162,18 @@ jobs:
           PACKAGE: ${{ matrix.package }}
         run: bash .github/scripts/package.sh "$PACKAGE" "$RUNNER_TEMP"
 
+  platforms:
+    needs: policy
+    if: needs.policy.outputs.mode == 'release' || needs.policy.outputs.mode == 'activation'
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    uses: ./.github/workflows/release-platforms.yml
+
   required:
-    name: Required PR checks
-    needs: [test, browser, package]
+    name: ${{ needs.policy.outputs.mode == 'draft' && 'Draft checks' || 'Required PR checks' }}
+    needs: [policy, test, browser, package, platforms]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -137,9 +181,19 @@ jobs:
     steps:
       - name: Require every test and distribution check to succeed
         env:
+          POLICY: ${{ needs.policy.result }}
+          MODE: ${{ needs.policy.outputs.mode }}
+          PLATFORMS: ${{ needs.platforms.result }}
           TEST: ${{ needs.test.result }}
           BROWSER: ${{ needs.browser.result }}
           PACKAGE: ${{ needs.package.result }}
         run: |
           printf 'Test %s, browser %s, package %s\n' "$TEST" "$BROWSER" "$PACKAGE"
+          [[ "$POLICY" == success ]]
+          case "$MODE" in
+            baseline) [[ "$TEST/$BROWSER/$PACKAGE" == skipped/skipped/skipped ]]; exit ;;
+            release|activation) [[ "$PLATFORMS" == success ]] ;;
+            draft|development|sync) [[ "$PLATFORMS" == skipped ]] ;;
+            *) exit 1 ;;
+          esac
           [[ "$TEST" == success && "$BROWSER" == success && "$PACKAGE" == success ]]

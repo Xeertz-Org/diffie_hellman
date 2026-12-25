@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/engines/ecdh_inputs.dart';
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
-import 'package:diffie_hellman/src/keys/ecdh_encrypted_private_key.dart';
 import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
 import 'package:diffie_hellman/src/keys/directional_keys.dart';
 import 'package:diffie_hellman/src/native/unsupported_key.dart'
@@ -14,14 +13,16 @@ import 'package:diffie_hellman/src/utils/bytes.dart';
 ///
 /// Operations run synchronously in the calling isolate. Prefer this engine
 /// for direct native calls when the caller already owns the execution context.
-/// Use `EcdhSession` for browsers or background work, including backups.
+/// Use `EcdhSession` for browsers or background work.
 ///
 /// Add `diffie_hellman_native` to the application to enable key agreement.
 /// All constructors throw [UnsupportedError] if the selected curve is
 /// unavailable. The engine never selects a different algorithm.
 ///
-/// Generated private keys and raw shared secrets stay in native memory. The engine
-/// cannot be sent to another isolate. Share only [publicKey] with a peer.
+/// Generated private keys and raw shared secrets stay in native memory and
+/// cannot be exported. To reopen the same pair later, create its bytes with
+/// [EcdhCurve.generatePrivateKeyBytes]. The engine cannot be sent to another
+/// isolate. Share only [publicKey] with a peer.
 /// Always call [dispose] in a `finally` block.
 sealed class EcdhEngine {
   /// Whether this build can use at least one [EcdhCurve].
@@ -34,51 +35,26 @@ sealed class EcdhEngine {
   static bool supports(EcdhCurve curve) => OpenSslKey.supports(curve);
 
   final OpenSslKey _key;
-  final bool _exportable;
 
-  EcdhEngine._(this._key, this._exportable);
+  EcdhEngine._(this._key);
 
-  factory EcdhEngine._forKey(OpenSslKey key, bool exportable) =>
-      switch (key.publicKey.curve) {
-        EcdhCurve.x25519 => X25519Engine._(key, exportable),
-        EcdhCurve.x448 => X448Engine._(key, exportable),
-      };
+  factory EcdhEngine._forKey(OpenSslKey key) => switch (key.publicKey.curve) {
+    EcdhCurve.x25519 => X25519Engine._(key),
+    EcdhCurve.x448 => X448Engine._(key),
+  };
 
   /// Generates a fresh key pair on the [curve] selected by the protocol.
-  ///
-  /// Set [exportable] only if you need [exportEncryptedPrivateKey].
-  factory EcdhEngine.generate(EcdhCurve curve, {bool exportable = false}) =>
-      EcdhEngine._forKey(OpenSslKey.generate(curve), exportable);
+  factory EcdhEngine.generate(EcdhCurve curve) =>
+      EcdhEngine._forKey(OpenSslKey.generate(curve));
 
   /// Imports raw RFC 7748 private [bytes] and derives the public key.
   ///
-  /// The caller retains the original bytes. Set [exportable] to migrate them
-  /// to encrypted PKCS#8. Throws [ArgumentError] for an incorrect length or a
-  /// value outside the byte range.
+  /// The caller retains the original bytes. Throws [ArgumentError] for an
+  /// incorrect length or a value outside the byte range.
   factory EcdhEngine.fromPrivateKeyBytes(
     List<int> bytes, {
     required EcdhCurve curve,
-    bool exportable = false,
-  }) => EcdhEngine._forKey(OpenSslKey.fromBytes(curve, bytes), exportable);
-
-  /// Opens an encrypted PKCS#8 key and checks it against [expectedPublicKey].
-  ///
-  /// Obtain the local public key from a trusted source. Protect the stored
-  /// backup against modification. The password must contain 1..1024 bytes.
-  /// Only set [exportable] to make another encrypted backup.
-  ///
-  /// Throws [ArgumentError] for a password outside the size limits and
-  /// [FormatException] if decryption or identity verification fails.
-  /// This operation is intentionally slow. Use a worker isolate in Flutter.
-  factory EcdhEngine.fromEncryptedPrivateKey(
-    EcdhEncryptedPrivateKey backup, {
-    required Uint8List password,
-    required EcdhPublicKey expectedPublicKey,
-    bool exportable = false,
-  }) => EcdhEngine._forKey(
-    OpenSslKey.fromEncryptedPrivateKey(backup, password, expectedPublicKey),
-    exportable,
-  );
+  }) => EcdhEngine._forKey(OpenSslKey.fromBytes(curve, bytes));
 
   /// The curve of this key pair.
   EcdhCurve get curve => publicKey.curve;
@@ -88,25 +64,6 @@ sealed class EcdhEngine {
 
   /// Whether this engine has released its private key.
   bool get isDisposed => _key.isDisposed;
-
-  /// Whether this engine can currently make an encrypted backup.
-  bool get isExportable => _exportable && !isDisposed;
-
-  /// Encrypts the private key in OpenSSL with a fresh salt and initialization
-  /// vector. The encrypted PKCS#8 file needs integrity-protected storage.
-  ///
-  /// Use a strong, independently protected [password] of 1..1024 bytes.
-  /// The caller owns and should erase the password after use. This operation
-  /// is intentionally slow. Use a worker isolate in Flutter.
-  ///
-  /// Throws [ArgumentError] for a password outside the size limits and
-  /// [StateError] unless export was enabled and the key is still available.
-  EcdhEncryptedPrivateKey exportEncryptedPrivateKey({
-    required Uint8List password,
-  }) {
-    if (!_exportable) throw StateError('Private key export was not enabled');
-    return _key.exportEncryptedPrivateKey(password);
-  }
 
   /// Derives [length] bytes with HKDF-SHA256. Keep the result private.
   ///
@@ -172,30 +129,28 @@ sealed class EcdhEngine {
 
 /// X25519 key agreement with a 32-byte public key.
 final class X25519Engine extends EcdhEngine {
-  X25519Engine._(super.key, super.exportable) : super._();
+  X25519Engine._(super.key) : super._();
 
   /// Generates a fresh private key inside OpenSSL.
-  X25519Engine.generate({bool exportable = false})
-    : this._(OpenSslKey.generate(EcdhCurve.x25519), exportable);
+  X25519Engine.generate() : this._(OpenSslKey.generate(EcdhCurve.x25519));
 
   /// Imports 32 raw RFC 7748 private bytes. Protect and erase the caller's
   /// copy separately. Prefer [X25519Engine.generate] for new keys.
-  X25519Engine.fromPrivateKeyBytes(List<int> bytes, {bool exportable = false})
-    : this._(OpenSslKey.fromBytes(EcdhCurve.x25519, bytes), exportable);
+  X25519Engine.fromPrivateKeyBytes(List<int> bytes)
+    : this._(OpenSslKey.fromBytes(EcdhCurve.x25519, bytes));
 }
 
 /// X448 key agreement with a 56-byte public key.
 final class X448Engine extends EcdhEngine {
-  X448Engine._(super.key, super.exportable) : super._();
+  X448Engine._(super.key) : super._();
 
   /// Generates a fresh private key inside OpenSSL.
-  X448Engine.generate({bool exportable = false})
-    : this._(OpenSslKey.generate(EcdhCurve.x448), exportable);
+  X448Engine.generate() : this._(OpenSslKey.generate(EcdhCurve.x448));
 
   /// Imports 56 raw RFC 7748 private bytes. Protect and erase the caller's
   /// copy separately. Prefer [X448Engine.generate] for new keys.
-  X448Engine.fromPrivateKeyBytes(List<int> bytes, {bool exportable = false})
-    : this._(OpenSslKey.fromBytes(EcdhCurve.x448, bytes), exportable);
+  X448Engine.fromPrivateKeyBytes(List<int> bytes)
+    : this._(OpenSslKey.fromBytes(EcdhCurve.x448, bytes));
 }
 
 /// Sending and receiving keys for the local peer. Keep both keys private.

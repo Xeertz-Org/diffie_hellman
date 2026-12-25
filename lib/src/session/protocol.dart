@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
 
 /// Change this when the message layout or the meaning of an operation changes.
-const sessionProtocol = 2;
+const sessionProtocol = 3;
 
 enum SessionFamily { dh, ecdh }
 
@@ -11,18 +11,9 @@ enum SessionFamily { dh, ecdh }
 /// objects nor their potentially stateful getters cross the worker boundary.
 typedef Domain = ({Uint8List p, Uint8List g, Uint8List? q, int? l});
 
-enum Operation { generate, importKey, restore, derive, backup, close }
+enum Operation { generate, importKey, derive, close }
 
-enum Status {
-  ready,
-  ok,
-  unsupported,
-  missing,
-  integrity,
-  invalid,
-  format,
-  failed,
-}
+enum Status { ready, ok, unsupported, missing, integrity, invalid, failed }
 
 /// Only copies owned by the sender cross the boundary. A generated private
 /// key is represented by a worker-local handle throughout its lifetime.
@@ -31,11 +22,9 @@ final class Request {
   final int handle;
   final EcdhCurve? curve;
   final Domain? domain;
-  final bool exportable;
   final int length;
   final Uint8List? publicKey;
   final Uint8List? secret;
-  final Uint8List? backup;
   final Uint8List? salt;
   final Uint8List? info;
   final Uint8List? secondInfo;
@@ -45,11 +34,9 @@ final class Request {
     this.handle = 0,
     this.curve,
     this.domain,
-    this.exportable = false,
     this.length = 0,
     this.publicKey,
     this.secret,
-    this.backup,
     this.salt,
     this.info,
     this.secondInfo,
@@ -82,10 +69,6 @@ final class Reply {
           throw ArgumentError('Invalid peer public key', 'otherPublicKey');
         }
         throw ArgumentError('Invalid key agreement input');
-      case Status.format:
-        throw const FormatException(
-          'Could not restore the encrypted private key',
-        );
       case Status.failed:
         throw StateError('The key operation failed');
     }

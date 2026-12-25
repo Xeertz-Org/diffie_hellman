@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/session/protocol.dart';
 
-/// Keeps each engine in its owning isolate or worker. Only public values,
-/// encrypted backups and derived keys may cross the reply boundary.
+/// Keeps each engine in its owning isolate or worker. Only public values
+/// and derived keys may cross the reply boundary.
 abstract base class SessionDispatcher<E extends Object> {
   final _keys = <int, E>{};
   int _next = 1;
@@ -15,9 +15,6 @@ abstract base class SessionDispatcher<E extends Object> {
   Reply derive(E engine, Request request);
   void dispose(E engine);
 
-  Uint8List backup(E engine, Uint8List password) =>
-      throw UnsupportedError('Encrypted backups unavailable');
-
   void dispatch(int id, Request request, ReceiveReply respond) {
     late final Reply reply;
     try {
@@ -26,8 +23,6 @@ abstract base class SessionDispatcher<E extends Object> {
       reply = const Reply(Status.unsupported);
     } on ArgumentError {
       reply = const Reply(Status.invalid);
-    } on FormatException {
-      reply = const Reply(Status.format);
     } on StateError {
       reply = const Reply(Status.failed);
     } finally {
@@ -48,7 +43,6 @@ abstract base class SessionDispatcher<E extends Object> {
     switch (request.operation) {
       case Operation.generate:
       case Operation.importKey:
-      case Operation.restore:
         final engine = open(request);
         final id = _next++;
         _keys[id] = engine;
@@ -57,13 +51,9 @@ abstract base class SessionDispatcher<E extends Object> {
         final engine = _keys.remove(handle);
         if (engine != null) dispose(engine);
         return const Reply(Status.ok);
-      case Operation.backup:
       case Operation.derive:
         final engine = _keys[handle];
         if (engine == null) return const Reply(Status.failed);
-        if (request.operation == Operation.backup) {
-          return Reply(Status.ok, bytes: backup(engine, request.secret!));
-        }
         return derive(engine, request);
     }
   }

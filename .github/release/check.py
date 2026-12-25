@@ -238,7 +238,11 @@ def validate(event):
     for name in PACKAGES:
         require(version(base, name) == version("HEAD", name), "Release automation owns versions")
         path = PACKAGES[name]["path"]
-        require(path + "CHANGELOG.md" not in paths, "Release automation owns the changelogs")
+        # The first release notes are written by hand. Automation owns every later edit.
+        require(
+            path + "CHANGELOG.md" not in paths or not exists(master, STATE),
+            "Release automation owns the changelogs",
+        )
         if any(f.startswith(path + "lib/") or f == path + "pubspec.yaml" for f in paths):
             api_check(base, name, entries.get(name, (0, ""))[0])
     if bootstrap:

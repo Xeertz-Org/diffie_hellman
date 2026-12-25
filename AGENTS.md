@@ -33,6 +33,7 @@ many incompatible signatures and additions. It cannot infer every behavior chang
 The highest impact per changed package wins. For versions before 1.0,
 compatible changes increment the patch and incompatible changes increment
 the minor. Leave package versions, changelogs and release state to automation.
+The handwritten notes can change only until the first automated release.
 OpenSSL binary releases have an independent version and verification process.
 
 ## Checks

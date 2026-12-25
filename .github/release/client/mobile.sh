@@ -6,9 +6,18 @@ cpu=$2
 echo "Checking $platform on $cpu"
 parts="$GITHUB_WORKSPACE/.github/release/client"
 target="$GITHUB_WORKSPACE/packages/diffie_hellman_native"
-cd "$RUNNER_TEMP"
+flutter_version=3.50.4
+flutter_revision=fd84ba6db81a704a5cc59ea539c3ecc244c930b3
+if [[ ! -d "$RUNNER_TEMP/flutter" ]]; then
+  git clone --quiet --single-branch --depth=1 --branch "$flutter_version" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+fi
+test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$flutter_revision"
+export FLUTTER_SUPPRESS_ANALYTICS=true
 export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
-test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
+flutter --version
+work="$RUNNER_TEMP/$platform-$cpu"
+mkdir "$work"
+cd "$work"
 flutter create --no-pub --empty --org dev.localprobe --platforms="$platform" dhcheck
 cd dhcheck
 cp "$parts/main.dart" "$parts/probe.dart" lib/
@@ -57,9 +66,9 @@ case "$platform" in
     sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
     export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL=emulator-5580
     unset ANDROID_SDK_HOME
-    export ANDROID_USER_HOME="$RUNNER_TEMP/emulator-user"
-    export ANDROID_EMULATOR_HOME="$RUNNER_TEMP/emulator-settings"
-    export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+    export ANDROID_USER_HOME="$work/emulator-user"
+    export ANDROID_EMULATOR_HOME="$work/emulator-settings"
+    export ANDROID_AVD_HOME="$work/avd"
     mkdir -p "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME"
     "$sdk/sdkmanager" "emulator" "$image"
     printf 'no\n' | "$sdk/avdmanager" create avd --name dhcheck --package "$image" --device pixel_7 --path "$ANDROID_AVD_HOME/dhcheck.avd"

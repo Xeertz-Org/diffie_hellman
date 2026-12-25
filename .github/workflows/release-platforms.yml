@@ -13,15 +13,19 @@ jobs:
       contents: read
       actions: read
       attestations: read
-    name: ${{ matrix.os }} client
+    name: ${{ matrix.os }}${{ matrix.ios && ' and iOS' || '' }} client
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.ios && 65 || 20 }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-26-intel, windows-2025, windows-11-arm]
+        include:
+          - {os: macos-26, ios: arm64}
+          - {os: macos-26-intel, ios: x86_64}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
@@ -50,30 +54,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/native-release.sh --verify-pub
+      - name: Test the iOS client on the same Mac
+        if: matrix.ios && !cancelled() && steps.checkout.outcome == 'success'
+        run: bash .github/release/client/mobile.sh ios "${{ matrix.ios }}"
 
-  mobile:
-    name: ${{ matrix.platform }} ${{ matrix.cpu }} client
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: macos-26, platform: ios, cpu: arm64}
-          - {os: macos-26-intel, platform: ios, cpu: x86_64}
-          - {os: ubuntu-24.04, platform: android, cpu: x64}
-          - {os: ubuntu-24.04, platform: android, cpu: arm}
-    env:
-      FLUTTER_VERSION: 3.50.4
-      FLUTTER_REVISION: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
-      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  android:
+    name: Android clients
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch and verify the Flutter SDK
-        run: |
-          git clone --quiet --single-branch --depth=1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_REVISION"
-          "$RUNNER_TEMP/flutter/bin/flutter" --version
-      - run: bash .github/release/client/mobile.sh "${{ matrix.platform }}" "${{ matrix.cpu }}"
+      # Use the same Flutter SDK and Gradle dependency cache for both builds.
+      - name: Test the Android x64 client
+        run: bash .github/release/client/mobile.sh android x64
+      - name: Test the Android ARM client
+        if: steps.checkout.outcome == 'success' && !cancelled()
+        run: bash .github/release/client/mobile.sh android arm

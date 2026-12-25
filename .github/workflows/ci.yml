@@ -43,9 +43,6 @@ jobs:
       - run: python3 -m unittest discover -s .github/release -v
       - id: check
         run: python3 .github/release/check.py
-      - name: Reproduce changed browser assets from the OpenSSL sources
-        if: steps.check.outputs.rebuild_web == 'true'
-        run: bash .github/scripts/verify-web.sh
       - name: Check stored keys and derivation against the previous release in both directions
         if: contains(fromJSON('["activation","draft","release"]'), steps.check.outputs.mode)
         env:
@@ -146,6 +143,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.package == 'diffie_hellman_native' && '0' || '1' }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           # Use the release compiler for formatting and byte-for-byte rebuilds.

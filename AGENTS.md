@@ -45,21 +45,54 @@ package run `dart pub get`, `dart analyze --fatal-infos` and `dart test`.
 The required check also covers minimum Dart versions, browser builds,
 examples, documentation, worker integrity and package previews.
 
-### OpenSSL and platform coverage
+### OpenSSL binaries
 
-The Dart and OpenSSL releases have separate lifecycles. Reuse the pinned
-libcrypto release for ordinary Dart changes. Only **Native release candidates**
-builds the twelve native libraries. Start that workflow manually for a new
-binary revision. **Prepare native release** checks the reviewed candidate
-and requires approval before creating a draft. Neither workflow runs when a
-Dart version changes.
+The twelve native libraries and the browser pair share one immutable
+`libcrypto-ecdh-<OpenSSL version>-r<revision>` release. Its version is
+independent of both Dart packages. A Dart proposal, merge or tag never
+builds OpenSSL. The portable finite-field worker belongs to the main
+Dart package and has no OpenSSL dependency.
 
-Every native package check verifies the browser files and their source
-hashes. Changes to the generated manifest, browser assets, compiler inputs
-or dependency manifests also require a clean OpenSSL WebAssembly rebuild
-on the proposal to `dev`. The native candidate workflow repeats that build
-independently. Publishing the native Dart package verifies the immutable
-release, the browser files and all twelve downloads without recompiling OpenSSL.
+Run both binary workflows manually from protected `master` as the maintainer.
+Keep their controls on `master`. A binary update never needs the new files
+on `dev` or `master` first.
+
+1. Start `binary/<tag>` from `master`. Review the source archive, size,
+   digest, bindings, build inputs, licenses and notices. Set the build
+   revision in `tool/prepare_release.dart` inside the native package.
+   Push the source commit with the existing generated files still in place.
+2. Run **Native release candidates** with the full source commit ID.
+   The read-only build produces all twelve libraries, `crypto.wasm` and
+   `runtime.mjs`, tests the bundle and uploads `release-candidate-<source>`.
+   Record the run ID. Review the checksums in `assets/SHA256SUMS`.
+3. On that same branch, make a single child commit for the reviewed
+   outputs. Copy `prebuilt.g.dart.txt` to `hook/src/prebuilt.g.dart` and
+   `web_assets.g.dart.txt` to `lib/src/third_party/web_assets.g.dart`.
+   Copy both browser files from `assets/` to `lib/assets/`. These paths are
+   relative to the native package. Commit only the changed outputs.
+4. Push that commit. Run **Prepare native release** with the candidate run
+   ID and the full review commit ID. Check both commits and the file digests
+   in the summary. The workflow reproduces the browser pair independently
+   and verifies the exact candidate. Approval in `native-release` allows
+   creation of a draft targeting the review commit.
+5. From a clean checkout of that commit, run `dart pub get` in the native
+   package. From the repository root, run
+   `bash .github/scripts/native-release.sh --check <tag>`. Inspect the draft
+   before explicitly running the same command with `--publish`. Keep the
+   branch until `--verify <tag>` succeeds. Never reuse a published tag.
+6. Only then adopt the release through an ordinary `build(native)` proposal
+   to `dev`. Bring over the matching inputs, generated files and documentation.
+   Keep the package versions and changelogs under release automation.
+
+Package previews need the binary tag in the checkout. They compare the
+pins, OpenSSL source reference, exported symbols, browser files and dedicated
+worker code with that tag. Shared Dart edits can reuse the tested runtime.
+If a shared change must run inside the browser worker, release a new pair
+before adopting it. Browser tests always exercise the distributed files.
+Publication also checks the immutable GitHub release, its attestation,
+licenses, file digests and all twelve default downloads.
+
+### Platform coverage
 
 When a release becomes ready, compare the frozen `dev` source with the last
 release, excluding generated version bumps. The platform suite is mandatory

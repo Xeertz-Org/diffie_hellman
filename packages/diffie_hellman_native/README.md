@@ -6,6 +6,12 @@ It supplies OpenSSL for native apps and browsers. All public Dart types
 live in the main package. Apps that only use finite-field groups can omit
 this dependency.
 
+> [!WARNING]
+> **Protecting saved private keys is your responsibility.** This package neither
+> encrypts nor stores them. Use a new key for each exchange when you can.
+> Otherwise keep the key in the platform's protected storage.
+> See [long-lived keys](#long-lived-keys).
+
 **On the web, X25519 and X448 require `EcdhSession`** with the
 [browser files](#browser-setup). Finite-field agreement still works both
 synchronously and asynchronously through the main package.

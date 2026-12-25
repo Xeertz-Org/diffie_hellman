@@ -15,6 +15,7 @@ from plan import (
     POLICY,
     STATE,
     VERSION,
+    affected,
     ancestor,
     changed,
     exists,
@@ -25,6 +26,65 @@ from plan import (
     require,
     version,
 )
+
+
+def platform_suite(mode, paths):
+    """Keep mobile integration checks for changes that can affect the native client."""
+    if mode == "activation":
+        return "full"
+    if mode != "release":
+        return "none"
+    packages = affected(paths)
+    native = PACKAGES[NATIVE]["path"]
+    integration = (
+        "lib/src/native/",
+        "lib/src/session/",
+        "lib/src/engines/ecdh",
+        "lib/src/third_party/openssl",
+        "pubspec",
+        native + "pubspec",
+        native + "tool/",
+        ".github/release/client/",
+        ".github/release/check.py",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release-platforms.yml",
+        ".github/scripts/native-release.sh",
+    )
+    if NATIVE in packages or any(path.startswith(integration) for path in paths):
+        return "full"
+    examples_and_tests = ("test/", "example/", native + "test/", native + "example/")
+    if packages or any(path.startswith(examples_and_tests) for path in paths):
+        return "desktop"
+    return "none"
+
+
+def rebuild_web(mode, paths):
+    # package.sh always verifies the transitive sources against the generated
+    # manifest. A source change without a refreshed manifest fails that check.
+    native = PACKAGES[NATIVE]["path"]
+    inputs = (
+        native + "lib/assets/",
+        native + "lib/src/third_party/web_assets.g.dart",
+        native + "tool/build_web.dart",
+        native + "pubspec",
+        "pubspec",
+        "tool/ecdh_worker.dart",
+        ".github/scripts/verify-web.sh",
+    )
+    return mode in ("activation", "development") and any(path.startswith(inputs) for path in paths)
+
+
+def workflow_checks(event):
+    mode = validate(event)
+    pr = event["pull_request"]
+    # Compare the frozen dev tree, excluding generated version bumps.
+    source = json.loads(read(pr["head"]["sha"], STATE))["source"] if mode == "release" else "HEAD"
+    paths = changed(pr["base"]["sha"], source)
+    return {
+        "mode": mode,
+        "suite": platform_suite(mode, paths),
+        "rebuild_web": str(rebuild_web(mode, paths)).lower(),
+    }
 
 
 def api_level(report):
@@ -208,6 +268,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         verify(*sys.argv[1:])
     else:
-        mode = validate(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+        checks = workflow_checks(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            print("mode=" + mode, file=out)
+            for name, value in checks.items():
+                print(f"{name}={value}", file=out)
+                print(f"{name}={value}")

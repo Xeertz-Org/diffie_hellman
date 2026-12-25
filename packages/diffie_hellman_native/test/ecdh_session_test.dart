@@ -2,7 +2,6 @@
 library;
 
 import 'dart:collection';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:diffie_hellman/diffie_hellman.dart';
@@ -123,11 +122,6 @@ void main() {
         expect(alice.publicKey.bytes, hex(vector.alicePublic));
         expect(bob.publicKey, peer);
         expect(EcdhEngine.supports(curve), !_web);
-        expect(alice.isExportable, isFalse);
-        await expectLater(
-          alice.exportEncryptedPrivateKey(password: Uint8List(1)),
-          throwsStateError,
-        );
 
         final salt = hex('000102030405060708090a0b0c');
         final request = hex('f0f1f2f3f4f5f6f7f8f9');
@@ -271,135 +265,29 @@ void main() {
         expect(await alice.deriveKey(peer, salt: []), hex(vector.empty));
       });
 
-      test('checks the identity after the owner has closed', () async {
-        final local = await EcdhSession.generate(
-          curve,
-          exportable: true,
-          webAssets: assets,
-        );
-        addTearDown(local.dispose);
-        expect(local.isExportable, isTrue);
-        final public = local.publicKey;
+      test('a stored private key reopens the same identity', () async {
+        final stored = curve.generatePrivateKeyBytes();
+        final first = await open(stored);
         final remote = await EcdhSession.generate(curve, webAssets: assets);
         addTearDown(remote.dispose);
-        expect(remote.isExportable, isFalse);
-        await expectLater(
-          remote.exportEncryptedPrivateKey(password: Uint8List(1)),
-          throwsStateError,
-        );
-        final remoteKey = remote.publicKey;
-        expect(public, isNot(remoteKey));
-        final expected = await remote.deriveKey(public, salt: []);
-        await remote.dispose();
-        final secret = _password(32)..first = 0;
-        final password = Uint8List.fromList(secret);
-        final pending = local.exportEncryptedPrivateKey(password: password);
-        password.fillRange(0, password.length, 255);
-        final closing = local.dispose();
-        expect(local.isExportable, isFalse);
-        final backup = await pending;
-        await closing;
+        final expected = await remote.deriveKey(first.publicKey, salt: [1]);
+        await first.dispose();
 
-        Future<EcdhSession> restore(
-          Uint8List pass,
-          EcdhPublicKey expectedKey,
-        ) => EcdhSession.fromEncryptedPrivateKey(
-          backup,
-          password: pass,
-          expectedPublicKey: expectedKey,
-          webAssets: assets,
+        final again = await open(stored);
+        expect(again.publicKey, first.publicKey);
+        expect(await again.deriveKey(remote.publicKey, salt: [1]), expected);
+        expect(
+          await again.deriveKey(remote.publicKey, salt: [2]),
+          isNot(expected),
         );
-
-        for (final (pass, identity) in [
-          (Uint8List.fromList(secret)..last ^= 1, public),
-          (secret, remoteKey),
-        ]) {
-          await expectLater(
-            restore(pass, identity),
-            throwsA(
-              isA<FormatException>().having((e) => e.source, 'source', isNull),
-            ),
-          );
-        }
-        for (final length in [0, 1025]) {
-          await expectLater(
-            restore(Uint8List(length), public),
-            throwsArgumentError,
-          );
-        }
         if (!_web) {
-          final native = EcdhEngine.fromEncryptedPrivateKey(
-            backup,
-            password: secret,
-            expectedPublicKey: public,
-          );
-          addTearDown(native.dispose);
-          expect(native.deriveKey(remoteKey, salt: []), expected);
+          final engine = EcdhEngine.fromPrivateKeyBytes(stored, curve: curve);
+          addTearDown(engine.dispose);
+          expect(engine.publicKey, first.publicKey);
         }
-        final reopening = restore(secret, public);
-        secret.fillRange(0, secret.length, 0);
-        final restored = await reopening;
-        addTearDown(restored.dispose);
-        expect(restored.publicKey, public);
-        expect(restored.isExportable, isFalse);
-        expect(await restored.deriveKey(remoteKey, salt: []), expected);
-        await expectLater(
-          restored.exportEncryptedPrivateKey(password: Uint8List(1)),
-          throwsStateError,
-        );
+        final other = await open(curve.generatePrivateKeyBytes());
+        expect(other.publicKey, isNot(first.publicKey));
       });
-
-      test(
-        'explicit import and restore grants allow password rotation',
-        () async {
-          final imported = await EcdhSession.fromPrivateKeyBytes(
-            hex(vector.alice),
-            curve: curve,
-            exportable: true,
-            webAssets: assets,
-          );
-          addTearDown(imported.dispose);
-          final public = imported.publicKey;
-          for (final length in [0, 1025]) {
-            await expectLater(
-              imported.exportEncryptedPrivateKey(password: Uint8List(length)),
-              throwsArgumentError,
-            );
-          }
-          final first = _password(1);
-          final backup = await imported.exportEncryptedPrivateKey(
-            password: first,
-          );
-          await imported.dispose();
-          final restored = await EcdhSession.fromEncryptedPrivateKey(
-            backup,
-            password: first,
-            expectedPublicKey: public,
-            exportable: true,
-            webAssets: assets,
-          );
-          addTearDown(restored.dispose);
-          final second = _password(1024);
-          final updated = await restored.exportEncryptedPrivateKey(
-            password: second,
-          );
-          await restored.dispose();
-          final reopened = await EcdhSession.fromEncryptedPrivateKey(
-            updated,
-            password: second,
-            expectedPublicKey: public,
-            webAssets: assets,
-          );
-          addTearDown(reopened.dispose);
-          expect(reopened.isExportable, isFalse);
-          expect(await reopened.deriveKey(peer, salt: []), hex(vector.empty));
-        },
-      );
     });
   }
-}
-
-Uint8List _password(int length) {
-  final random = Random.secure();
-  return Uint8List.fromList(List.generate(length, (_) => random.nextInt(256)));
 }

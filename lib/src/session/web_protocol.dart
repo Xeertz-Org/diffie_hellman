@@ -41,11 +41,9 @@ extension type WebRequest._(JSObject _) implements JSObject {
     required int handle,
     required int? curve,
     required WebDomain? domain,
-    required bool exportable,
     required int length,
     JSUint8Array? publicKey,
     JSUint8Array? secret,
-    JSUint8Array? backup,
     JSUint8Array? salt,
     JSUint8Array? info,
     JSUint8Array? secondInfo,
@@ -57,11 +55,9 @@ extension type WebRequest._(JSObject _) implements JSObject {
     handle: request.handle,
     curve: request.curve?.index,
     domain: request.domain == null ? null : WebDomain.encode(request.domain!),
-    exportable: request.exportable,
     length: request.length,
     publicKey: _publicBytes(request.publicKey),
     secret: request.secret?.toJS,
-    backup: request.backup?.toJS,
     salt: request.salt?.toJS,
     info: request.info?.toJS,
     secondInfo: request.secondInfo?.toJS,
@@ -72,11 +68,9 @@ extension type WebRequest._(JSObject _) implements JSObject {
   external int get handle;
   external int? get curve;
   external WebDomain? get domain;
-  external bool get exportable;
   external int get length;
   external JSUint8Array? get publicKey;
   external JSUint8Array? get secret;
-  external JSUint8Array? get backup;
   external JSUint8Array? get salt;
   external JSUint8Array? get info;
   external JSUint8Array? get secondInfo;
@@ -86,11 +80,9 @@ extension type WebRequest._(JSObject _) implements JSObject {
     handle: handle,
     domain: domain?.decode(),
     curve: curve == null ? null : EcdhCurve.values[curve!],
-    exportable: exportable,
     length: length,
     publicKey: publicKey?.toDart,
     secret: secret?.toDart,
-    backup: backup?.toDart,
     salt: salt?.toDart,
     info: info?.toDart,
     secondInfo: secondInfo?.toDart,

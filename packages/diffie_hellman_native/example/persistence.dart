@@ -1,65 +1,75 @@
-import 'dart:io';
-import 'dart:isolate';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:diffie_hellman/diffie_hellman.dart';
 
-// Keep the password-based operations and both engines off the UI isolate.
-Future<void> main() => Isolate.run(_roundTrip);
+/// Saves a long-lived identity once, then reopens it for a new exchange.
+Future<void> main() async {
+  // Stands in for protected storage. A real app must never use plain files.
+  final storage = <String, String>{};
+  await _create(storage, EcdhCurve.x25519);
 
-void _roundTrip() {
-  // In an app, retrieve this secret from a separate protected store.
-  final random = Random.secure();
-  final password = Uint8List(32);
-  final directory = Directory.systemTemp.createTempSync('ecdh_example_');
+  final local = await _open(storage);
   try {
-    for (var i = 0; i < password.length; i++) {
-      password[i] = random.nextInt(256);
-    }
-    final file = File.fromUri(directory.uri.resolve('backup.der'));
-    final EcdhPublicKey expected;
-    final Digest trustedDigest;
-    final int trustedLength;
-    final local = EcdhEngine.generate(EcdhCurve.x25519, exportable: true);
+    final peer = await EcdhSession.generate(local.curve);
     try {
-      expected = local.publicKey;
-      final der = local.exportEncryptedPrivateKey(password: password).toDer();
-      trustedDigest = sha256.convert(der);
-      trustedLength = der.length;
-      file.writeAsBytesSync(der, flush: true);
+      await _agree(local, peer);
     } finally {
-      local.dispose();
-    }
-
-    // Keep the length, digest and public key in a separate trusted record.
-    final Uint8List encrypted;
-    final input = file.openSync();
-    try {
-      encrypted = input.readSync(trustedLength + 1);
-    } finally {
-      input.closeSync();
-    }
-    if (encrypted.length != trustedLength ||
-        sha256.convert(encrypted) != trustedDigest) {
-      throw StateError('The backup has changed');
-    }
-    final restored = EcdhEngine.fromEncryptedPrivateKey(
-      EcdhEncryptedPrivateKey.fromDer(encrypted),
-      password: password,
-      expectedPublicKey: expected,
-    );
-    try {
-      if (restored.publicKey != expected || restored.isExportable) {
-        throw StateError('Unexpected restored key');
-      }
-      print('Restored the original key with export disabled.');
-    } finally {
-      restored.dispose();
+      await peer.dispose();
     }
   } finally {
-    password.fillRange(0, password.length, 0);
-    directory.deleteSync(recursive: true);
+    await local.dispose();
   }
+}
+
+/// Runs once. Peers learn the public key through an authenticated channel.
+Future<void> _create(Map<String, String> storage, EcdhCurve curve) async {
+  final secret = curve.generatePrivateKeyBytes();
+  try {
+    final session = await EcdhSession.fromPrivateKeyBytes(secret, curve: curve);
+    try {
+      storage['private'] = base64Encode(secret);
+      storage['public'] = session.publicKey.toPem();
+    } finally {
+      await session.dispose();
+    }
+  } finally {
+    secret.fillRange(0, secret.length, 0);
+  }
+}
+
+/// Runs at every launch. The session is new but the key pair is the same.
+Future<EcdhSession> _open(Map<String, String> storage) async {
+  final expected = EcdhPublicKey.fromPem(storage['public']!);
+  final secret = base64Decode(storage['private']!);
+  try {
+    final session = await EcdhSession.fromPrivateKeyBytes(
+      secret,
+      curve: expected.curve,
+    );
+    if (session.publicKey != expected) {
+      await session.dispose();
+      throw StateError('The stored keys do not match');
+    }
+    return session;
+  } finally {
+    secret.fillRange(0, secret.length, 0);
+  }
+}
+
+/// Reusing a pair requires a fresh salt for every conversation.
+Future<void> _agree(EcdhSession local, EcdhSession peer) async {
+  final random = Random.secure();
+  final salt = Uint8List.fromList(
+    List.generate(32, (_) => random.nextInt(256)),
+  );
+  final info = utf8.encode('example/v1/session');
+  final ours = await local.deriveKey(peer.publicKey, salt: salt, info: info);
+  final theirs = await peer.deriveKey(local.publicKey, salt: salt, info: info);
+  final matches = base64Encode(ours) == base64Encode(theirs);
+  ours.fillRange(0, ours.length, 0);
+  theirs.fillRange(0, theirs.length, 0);
+  if (!matches) throw StateError('The peers derived different keys');
+  print('Reopened the same identity and agreed on a new key.');
 }

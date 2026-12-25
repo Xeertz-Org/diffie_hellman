@@ -2,12 +2,10 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
-import 'package:diffie_hellman/src/keys/ecdh_encrypted_private_key.dart';
 import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
 import 'package:diffie_hellman/src/native/hkdf.dart';
 import 'package:diffie_hellman/src/native/openssl_memory.dart';
 import 'package:diffie_hellman/src/native/openssl_provider.dart';
-import 'package:diffie_hellman/src/native/pkcs8.dart';
 import 'package:diffie_hellman/src/third_party/openssl.g.dart' as ssl;
 import 'package:diffie_hellman/src/utils/bytes.dart';
 import 'package:ffi/ffi.dart';
@@ -69,35 +67,9 @@ final class OpenSslKey implements Finalizable {
     });
   }
 
-  factory OpenSslKey.fromEncryptedPrivateKey(
-    EcdhEncryptedPrivateKey backup,
-    Uint8List password,
-    EcdhPublicKey expectedPublicKey,
-  ) {
-    OpenSslProvider.require(expectedPublicKey.curve);
-    return using((arena) {
-      final key = Pkcs8.decrypt(arena, backup, password);
-      return OpenSslKey._adopt(
-        arena,
-        expectedPublicKey.curve,
-        key,
-        expectedPublicKey: expectedPublicKey,
-      );
-    });
-  }
-
-  factory OpenSslKey._adopt(
-    Arena arena,
-    EcdhCurve curve,
-    _Key key, {
-    EcdhPublicKey? expectedPublicKey,
-  }) {
+  factory OpenSslKey._adopt(Arena arena, EcdhCurve curve, _Key key) {
     if (key == nullptr) failOpenSsl();
     try {
-      if (expectedPublicKey != null &&
-          ssl.EVP_PKEY_is_a(key, opensslNames.algorithm(curve)) != 1) {
-        Pkcs8.invalidKey();
-      }
       final length = curve.keyLength;
       final written = arena<Size>()..value = length;
       final buffer = arena<Uint8>(length);
@@ -109,9 +81,6 @@ final class OpenSslKey implements Finalizable {
         buffer.asTypedList(length),
         curve: curve,
       );
-      if (expectedPublicKey != null && public != expectedPublicKey) {
-        Pkcs8.invalidKey();
-      }
       return OpenSslKey._(key, public);
     } catch (_) {
       ssl.EVP_PKEY_free(key);
@@ -120,11 +89,6 @@ final class OpenSslKey implements Finalizable {
   }
 
   bool get isDisposed => _handle == nullptr;
-
-  EcdhEncryptedPrivateKey exportEncryptedPrivateKey(Uint8List password) {
-    if (isDisposed) throw StateError('The private key has been disposed');
-    return Pkcs8.encrypt(_handle, password);
-  }
 
   void dispose() {
     if (isDisposed) return;

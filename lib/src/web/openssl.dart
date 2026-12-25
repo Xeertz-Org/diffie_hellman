@@ -24,8 +24,6 @@ extension type OpenSsl(JSObject _) implements JSObject {
   external int extractOnly();
   @JS('_dh_expand_only')
   external int expandOnly();
-  @JS('_dh_hmac_sha256')
-  external int hmacSha256();
   @JS('_dh_openssl_version')
   external int headerVersion();
   @JS('_OpenSSL_version_num')
@@ -68,8 +66,6 @@ extension type OpenSsl(JSObject _) implements JSObject {
   );
   @JS('_EVP_PKEY_get_raw_public_key')
   external int getPublicKey(int key, int bytes, int length);
-  @JS('_EVP_PKEY_is_a')
-  external int isKeyType(int key, int name);
   @JS('_EVP_PKEY_free')
   external void freeKey(int key);
 
@@ -98,32 +94,4 @@ extension type OpenSsl(JSObject _) implements JSObject {
   external void octets(int result, int name, int bytes, int length);
   @JS('_OSSL_PARAM_construct_int')
   external void integer(int result, int name, int value);
-
-  @JS('_EVP_aes_256_cbc')
-  external int aes256Cbc();
-  @JS('_EVP_PKEY2PKCS8')
-  external int encodePrivate(int key);
-  @JS('_EVP_PKCS82PKEY')
-  external int decodePrivate(int plain);
-  @JS('_PKCS8_PRIV_KEY_INFO_free')
-  external void freePlain(int plain);
-  @JS('_PKCS8_encrypt')
-  external int encrypt(
-    int algorithm,
-    int cipher,
-    int password,
-    int length,
-    int salt,
-    int saltLength,
-    int iterations,
-    int plain,
-  );
-  @JS('_PKCS8_decrypt')
-  external int decrypt(int encrypted, int password, int length);
-  @JS('_X509_SIG_free')
-  external void freeEncrypted(int encrypted);
-  @JS('_i2d_X509_SIG')
-  external int encodeEncrypted(int encrypted, int cursor);
-  @JS('_d2i_X509_SIG')
-  external int decodeEncrypted(int encrypted, int cursor, int length);
 }

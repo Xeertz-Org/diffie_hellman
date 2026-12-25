@@ -4,12 +4,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/hook/build_crypto.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_source.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_target.dart';
 import 'package:diffie_hellman_native/src/third_party/openssl.record_use_mapping.g.dart';
 import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
-
-import '../hook/src/build_crypto.dart';
-import '../hook/src/openssl_source.dart';
-import '../hook/src/openssl_target.dart';
 
 const _dart = '3.14.5';
 const _emscripten = '7.0.5';
@@ -171,9 +170,9 @@ ${await worker.readAsString()}''');
           (line.startsWith('${root}lib/') || line.startsWith('${root}tool/')))
         line.substring(root.length),
     '$_package/tool/build_web.dart',
-    '$_package/hook/src/build_crypto.dart',
-    '$_package/hook/src/openssl_source.dart',
-    '$_package/hook/src/openssl_target.dart',
+    '$_package/lib/src/hook/build_crypto.dart',
+    '$_package/lib/src/hook/openssl_source.dart',
+    '$_package/lib/src/hook/openssl_target.dart',
     '$_package/lib/src/third_party/openssl.record_use_mapping.g.dart',
   };
   if (!paths.contains(_worker)) {

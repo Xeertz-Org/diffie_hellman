@@ -159,7 +159,6 @@ def should_publish(name, value, archive):
     info = pub_info(name)
     initial = name == NATIVE and value == PACKAGES[NATIVE]["initial"]
     if info is None:
-        require(initial, "Missing native package on pub.dev")
         first_native_notice(value, archive)
         return False
     if not has_version(info, value):

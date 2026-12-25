@@ -5,11 +5,12 @@ import re
 import sys
 from pathlib import Path
 
-from plan import NATIVE, PACKAGES, POLICY, ancestor, changed, git, require
+from plan import NATIVE, PACKAGES, POLICY, ancestor, changed, exists, git, require
 from prepare import api
 
 PACKAGE = PACKAGES[NATIVE]["path"]
-PINS = PACKAGE + "hook/src/prebuilt.g.dart"
+HOOK = PACKAGE + "lib/src/hook/"
+PINS = HOOK + "prebuilt.g.dart"
 WEB_PINS = PACKAGE + "lib/src/third_party/web_assets.g.dart"
 GENERATED = {PINS, WEB_PINS, PACKAGE + "lib/assets/crypto.wasm", PACKAGE + "lib/assets/runtime.mjs"}
 TAG = re.compile(r"libcrypto-ecdh-[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*")
@@ -28,18 +29,24 @@ def verify_package(tag):
     """Compare the exact binary inputs shipped to clients, independent of Dart edits."""
     require(TAG.fullmatch(tag), "Unexpected OpenSSL tag")
     files = [
-        PINS,
         PACKAGE + "lib/assets",
         WEB_PINS,
         PACKAGE + "lib/src/third_party/openssl.record_use_mapping.g.dart",
-        PACKAGE + "hook/src/openssl_source.dart",
         "tool/ecdh_worker.dart",
         "lib/src/web",
     ]
     ref = "refs/tags/" + tag
     require(git("tag", "--list", tag).strip() == tag, f"Fetch the binary release tag {tag}")
+    # Pub accepts only the entry points under hook. The first binary tag predates the move.
+    old = PACKAGE + "hook/src/"
+    home = HOOK if exists(ref, PINS) else old
+    moved = (PINS, HOOK + "openssl_source.dart")
     require(
-        not git("diff", "--name-only", ref, "--", *files)
+        all(
+            git("rev-parse", f"{ref}:{path.replace(HOOK, home)}") == git("hash-object", path)
+            for path in moved
+        )
+        and not git("diff", "--name-only", ref, "--", *files)
         and not git("ls-files", "--others", "--", *files),
         f"Binary files or pins differ from {tag}. Publish and adopt a reviewed binary release.",
     )

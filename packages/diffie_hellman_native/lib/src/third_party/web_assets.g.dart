@@ -2,23 +2,21 @@
 
 const webAssetHashes = {
   'crypto.wasm':
-      '8cf14178d950d25f5fb7155a77fa0aa9ed3f3fd0e1202083dc75ec4792febd9f',
+      '3d1c9f4795979cad2a0b216e0f43560db89a149f7279a2db6dcd13f785434a24',
   'runtime.mjs':
-      'bfd3d55c4dd940597bf3e93f15c8b5c53f882e85e253e5f4d44e59b6ec1da862',
+      'a28d46b251fc1e46a3db9dd7e0c6d3b63d099b1633d3164a7b3cc78c10779e0d',
 };
 
 const webSourceHash =
-    '453d32ab2e070e1d00442c21022617007bfa6d71e560966bfa38374a0e8b6455';
+    'e30076bd3832de69a18a068160aac0681ab080e61fc7871d15e519183cdbe9cb';
 
 const webSourcePaths = [
   'lib/src/base/pem_block.dart',
   'lib/src/engines/ecdh_engine.dart',
   'lib/src/engines/ecdh_inputs.dart',
   'lib/src/groups/ecdh_curve.dart',
-  'lib/src/keys/codec/ecdh_encrypted_private_key_codec.dart',
   'lib/src/keys/codec/ecdh_public_key_codec.dart',
   'lib/src/keys/directional_keys.dart',
-  'lib/src/keys/ecdh_encrypted_private_key.dart',
   'lib/src/keys/ecdh_public_key.dart',
   'lib/src/session/dispatcher.dart',
   'lib/src/session/ecdh_dispatcher.dart',
@@ -31,10 +29,9 @@ const webSourcePaths = [
   'lib/src/web/openssl_key.dart',
   'lib/src/web/openssl_memory.dart',
   'lib/src/web/openssl_provider.dart',
-  'lib/src/web/pkcs8.dart',
-  'packages/diffie_hellman_native/hook/src/build_crypto.dart',
-  'packages/diffie_hellman_native/hook/src/openssl_source.dart',
-  'packages/diffie_hellman_native/hook/src/openssl_target.dart',
+  'packages/diffie_hellman_native/lib/src/hook/build_crypto.dart',
+  'packages/diffie_hellman_native/lib/src/hook/openssl_source.dart',
+  'packages/diffie_hellman_native/lib/src/hook/openssl_target.dart',
   'packages/diffie_hellman_native/lib/src/third_party/openssl.record_use_mapping.g.dart',
   'packages/diffie_hellman_native/tool/build_web.dart',
   'tool/ecdh_worker.dart',

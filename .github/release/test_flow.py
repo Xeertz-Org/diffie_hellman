@@ -12,6 +12,7 @@ from unittest.mock import patch
 import check
 import prepare
 import release
+from git_fixture import GitTest
 from plan import MAIN, NATIVE, PACKAGES, POLICY, bump, git, header, impacts, plan, tag
 
 
@@ -172,33 +173,6 @@ class PolicyTest(unittest.TestCase):
             "full",
         )
 
-    def test_rebuild_browser_openssl_only_for_development_inputs(self):
-        native = PACKAGES[NATIVE]["path"]
-        for path in [
-            native + "lib/src/third_party/web_assets.g.dart",
-            native + "lib/assets/runtime.mjs",
-            native + "lib/assets/crypto.wasm",
-            native + "tool/build_web.dart",
-            "tool/ecdh_worker.dart",
-            "pubspec.yaml",
-            native + "pubspec.yaml",
-            ".github/scripts/verify-web.sh",
-        ]:
-            with self.subTest(path=path):
-                self.assertTrue(check.rebuild_web("development", {path}))
-                for mode in ("release", "sync", "draft", "baseline"):
-                    self.assertFalse(check.rebuild_web(mode, {path}))
-        self.assertFalse(
-            check.rebuild_web(
-                "development",
-                {
-                    "lib/src/groups/dh_group.dart",
-                    native + "hook/src/prebuilt.g.dart",
-                    "README.md",
-                },
-            )
-        )
-
     def test_api_report(self):
         self.assertEqual(check.api_level({"noChangesDetected": True}), 0)
         for breaking, expected in [(False, 2), (True, 3)]:
@@ -239,16 +213,9 @@ class PolicyTest(unittest.TestCase):
                     self.assertNotIn("@override final", prepared)
 
 
-class HistoryTest(unittest.TestCase):
+class HistoryTest(GitTest):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.addCleanup(os.chdir, Path.cwd())
-        os.chdir(tmp.name)
-        git("init", "-q", "-b", "dev")
-        git("config", "user.name", "Test")
-        git("config", "user.email", "test@example.invalid")
-        git("config", "commit.gpgsign", "false")
+        super().setUp()
         self.base = self.commit(
             "published", {"pubspec.yaml": "version: 2.1.0\n", ".github/release/policy.json": "{}"}
         )
@@ -262,18 +229,6 @@ class HistoryTest(unittest.TestCase):
         override = patch.dict(POLICY["bootstrap"], source=self.source)
         override.start()
         self.addCleanup(override.stop)
-
-    def ref(self, name, sha):
-        git("update-ref", "refs/remotes/origin/" + name, sha)
-
-    def commit(self, title, files):
-        for key, value in files.items():
-            path = Path(key)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(value)
-        git("add", ".")
-        git("commit", "-qm", title)
-        return git("rev-parse", "HEAD").strip()
 
     def test_release_freeze_sync_and_next_cycle(self):
         first = plan(self.base, self.source)
@@ -365,7 +320,7 @@ class HistoryTest(unittest.TestCase):
         with patch.object(check, "api_check"):
             self.assertEqual(
                 check.workflow_checks(event),
-                {"mode": "release", "suite": "desktop", "rebuild_web": "false"},
+                {"mode": "release", "suite": "desktop"},
             )
 
     def test_withdrawn_feature_refreshes_an_existing_draft(self):

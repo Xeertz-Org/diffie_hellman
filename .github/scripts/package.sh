@@ -23,10 +23,11 @@ fi
 
 if [[ $package != . ]]; then
   (cd "$package" && dart pub get)
+  tag=$(cd "$package" && dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --tag)
+  python3 .github/release/native.py verify-package "$tag"
   if [[ -z $suffix ]]; then
     bash .github/scripts/native-release.sh --verify-pub
   fi
-  (cd "$package" && dart --packages=.dart_tool/package_config.json tool/build_web.dart --verify)
 fi
 
 stage=$(mktemp -d)

@@ -58,22 +58,6 @@ def platform_suite(mode, paths):
     return "none"
 
 
-def rebuild_web(mode, paths):
-    # package.sh always verifies the transitive sources against the generated
-    # manifest. A source change without a refreshed manifest fails that check.
-    native = PACKAGES[NATIVE]["path"]
-    inputs = (
-        native + "lib/assets/",
-        native + "lib/src/third_party/web_assets.g.dart",
-        native + "tool/build_web.dart",
-        native + "pubspec",
-        "pubspec",
-        "tool/ecdh_worker.dart",
-        ".github/scripts/verify-web.sh",
-    )
-    return mode in ("activation", "development") and any(path.startswith(inputs) for path in paths)
-
-
 def workflow_checks(event):
     mode = validate(event)
     pr = event["pull_request"]
@@ -83,7 +67,6 @@ def workflow_checks(event):
     return {
         "mode": mode,
         "suite": platform_suite(mode, paths),
-        "rebuild_web": str(rebuild_web(mode, paths)).lower(),
     }
 
 

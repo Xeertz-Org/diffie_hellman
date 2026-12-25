@@ -410,22 +410,21 @@ for offline builds, `source` to compile OpenSSL or `fetch` with
 For command-line apps, use `dart build cli` and ship the entire bundle.
 Flutter packages the library with the app.
 
-Native builds enable both curves by default. To skip the native library in
-a browser-only app or when a dependency brings it in unused, put this in the
+Native builds enable both curves by default. To skip native OpenSSL in a
+browser-only app or when a dependency brings it in unused, add this to the
 app's `pubspec.yaml` (the workspace root for a Pub workspace) and rebuild.
 
 ```yaml
 hooks:
   user_defines:
     diffie_hellman_native:
-      features: []
+      enabled: false
 ```
 
 This disables native OpenSSL for the whole app. Browser assets are selected
-separately. The package still requires Dart 3.13 or later. Use `features: [ecdh]`
-to explicitly enable X25519 and X448 together. When disabling the library
-in an existing Flutter macOS build, run `flutter clean` before `flutter pub get`
-to remove the old framework.
+separately. The package still requires Dart 3.13 or later. When disabling the
+library in an existing Flutter macOS build, run `flutter clean` before
+`flutter pub get` to remove the old framework.
 
 ## Upgrading from 1.x
 

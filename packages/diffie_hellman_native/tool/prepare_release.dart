@@ -4,12 +4,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/hook/native_target.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_source.dart';
+import 'package:diffie_hellman_native/src/hook/verified_file.dart';
 import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
 import 'package:yaml/yaml.dart';
-
-import '../hook/src/native_target.dart';
-import '../hook/src/openssl_source.dart';
-import '../hook/src/verified_file.dart';
 
 final _packageFiles = {
   for (final name in webAssetHashes.keys) name: 'lib/assets/$name',
@@ -19,7 +18,7 @@ final _packageFiles = {
 };
 const _checksums = 'SHA256SUMS';
 const _proposal = 'prebuilt.g.dart.txt';
-const _approved = 'hook/src/prebuilt.g.dart';
+const _approved = 'lib/src/hook/prebuilt.g.dart';
 const _revision = 1;
 const _tag = 'libcrypto-ecdh-$opensslVersion-r$_revision';
 

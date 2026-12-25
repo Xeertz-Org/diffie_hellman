@@ -2,18 +2,18 @@ import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
+import 'package:diffie_hellman_native/src/hook/build_options.dart';
+import 'package:diffie_hellman_native/src/hook/native_target.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_source.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_target.dart';
+import 'package:diffie_hellman_native/src/hook/prebuilt.g.dart';
+import 'package:diffie_hellman_native/src/hook/verified_file.dart';
 import 'package:diffie_hellman_native/src/third_party/web_assets.g.dart';
 import 'package:hooks/hooks.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 import '../hook/build.dart' as hook;
-import '../hook/src/build_options.dart';
-import '../hook/src/native_target.dart';
-import '../hook/src/openssl_source.dart';
-import '../hook/src/openssl_target.dart';
-import '../hook/src/prebuilt.g.dart';
-import '../hook/src/verified_file.dart';
 import '../tool/prepare_release.dart' as release;
 import '../tool/release_notes.dart';
 import 'fixtures/native_host.dart';
@@ -155,7 +155,7 @@ void main() {
           isA<StateError>().having(
             (error) => error.message,
             'reason',
-            contains('hook/src/prebuilt.g.dart'),
+            contains('lib/src/hook/prebuilt.g.dart'),
           ),
         ),
       );

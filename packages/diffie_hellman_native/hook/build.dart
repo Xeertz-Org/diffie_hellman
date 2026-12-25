@@ -1,16 +1,15 @@
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:diffie_hellman_native/src/hook/build_crypto.dart';
+import 'package:diffie_hellman_native/src/hook/build_options.dart';
+import 'package:diffie_hellman_native/src/hook/native_target.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_target.dart';
+import 'package:diffie_hellman_native/src/hook/prebuilt.dart';
+import 'package:diffie_hellman_native/src/hook/windows.dart';
 import 'package:diffie_hellman_native/src/third_party/openssl.record_use_mapping.g.dart';
 import 'package:hooks/hooks.dart';
 import 'package:native_toolchain_c/native_toolchain_c.dart';
-
-import 'src/build_crypto.dart';
-import 'src/build_options.dart';
-import 'src/native_target.dart';
-import 'src/openssl_target.dart';
-import 'src/prebuilt.dart';
-import 'src/windows.dart';
 
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;

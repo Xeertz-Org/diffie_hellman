@@ -152,7 +152,7 @@ jobs:
           "${tool[@]}" tool/build_web.dart --verify
           "${tool[@]}" tool/prepare_release.dart "$dir/assets"
           mv "$dir/assets/prebuilt.g.dart.txt" "$dir/"
-          cp "$dir/prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
+          cp "$dir/prebuilt.g.dart.txt" lib/src/hook/prebuilt.g.dart
           "${tool[@]}" tool/prepare_release.dart --check "$dir/assets"
           dart analyze --fatal-infos
           "${tool[@]}" tool/build_native.dart --verify-local "$dir/assets"

@@ -3,14 +3,14 @@
 import 'dart:io';
 
 import 'package:code_assets/code_assets.dart';
+import 'package:diffie_hellman_native/src/hook/build_options.dart';
+import 'package:diffie_hellman_native/src/hook/native_target.dart';
+import 'package:diffie_hellman_native/src/hook/prebuilt.g.dart';
+import 'package:diffie_hellman_native/src/hook/windows.dart';
 import 'package:diffie_hellman_native/src/third_party/openssl.record_use_mapping.g.dart';
 import 'package:hooks/hooks.dart';
 
 import '../hook/build.dart' as hook;
-import '../hook/src/build_options.dart';
-import '../hook/src/native_target.dart';
-import '../hook/src/prebuilt.g.dart';
-import '../hook/src/windows.dart';
 
 /// Build a release candidate through the same validated hook as a consumer.
 Future<void> main(List<String> args) async {

@@ -5,7 +5,19 @@ or separate keys for sending and receiving. This package supports both
 finite-field (modular) and elliptic-curve Diffie-Hellman on Android, iOS,
 Linux, macOS, Windows and the web.
 
-> **Since 2.2.0 · Elliptic-curve Diffie-Hellman (ECDH)**
+> [!WARNING]
+> **Protecting saved private keys is your responsibility.** This package creates
+> and uses keys, but it neither encrypts nor stores them. If you don't need the
+> same key again, use a new one for each exchange and don't save it. Otherwise
+> keep it in the platform's protected storage, such as Keychain or Keystore,
+> and never in plain files, app preferences or logs.
+> See [where to keep keys](#single-use-or-long-lived-keys) and the
+> [browser limitations](#known-limitations).
+>
+> Version **3.0.0** removed the password-protected backups of 2.2.0.
+> See [what to use instead](#upgrading-from-220).
+
+> **Elliptic-curve Diffie-Hellman (ECDH)**
 >
 > Use **[X25519 and X448](#x25519-and-x448)** with the optional
 > `diffie_hellman_native` package. Choose `EcdhSession` on any platform

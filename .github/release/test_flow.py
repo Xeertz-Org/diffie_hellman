@@ -13,7 +13,19 @@ import check
 import prepare
 import release
 from git_fixture import GitTest
-from plan import MAIN, NATIVE, PACKAGES, POLICY, bump, git, header, impacts, plan, tag
+from plan import (
+    MAIN,
+    NATIVE,
+    PACKAGES,
+    POLICY,
+    STATE,
+    bump,
+    git,
+    header,
+    impacts,
+    plan,
+    tag,
+)
 
 
 class PolicyTest(unittest.TestCase):
@@ -402,6 +414,24 @@ class HistoryTest(GitTest):
                 check.workflow_checks(event),
                 {"mode": "release", "suite": "desktop"},
             )
+
+    def test_notes_are_editable_only_before_the_first_release(self):
+        self.commit("docs(native): correct notes", {PACKAGES[NATIVE]["path"] + "CHANGELOG.md": "1"})
+        repo = {"full_name": "example/repo"}
+        event = {
+            "pull_request": {
+                "base": {"sha": self.source, "ref": "dev"},
+                "head": {"sha": "HEAD", "ref": "docs/notes", "repo": repo},
+                "title": "docs(native): correct notes",
+            },
+            "repository": repo,
+        }
+        self.assertEqual(check.validate(event), "development")
+        git("switch", "-qc", "released", self.base)
+        self.ref("master", self.commit("release", {STATE: "{}"}))
+        git("switch", "-q", "dev")
+        with self.assertRaisesRegex(ValueError, "owns the changelogs"):
+            check.validate(event)
 
     def test_withdrawn_feature_refreshes_an_existing_draft(self):
         base = self.commit("prepare", plan(self.base, self.source).files)

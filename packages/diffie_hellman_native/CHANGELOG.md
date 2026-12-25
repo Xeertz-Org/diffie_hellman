@@ -1,12 +1,15 @@
 ## 0.1.0
 
+### Added
+
 - Provide the optional OpenSSL 4.1.1 code asset for X25519 and X448 in
   `diffie_hellman` 2.2.0. Use the main package for all public APIs.
 - Verify and build the source archive on Android, iOS, Linux, macOS and Windows.
   Skip unsupported targets before reading or downloading the archive.
-- Select native families with `hooks.user_defines.diffie_hellman_native.features`.
-  The default is `[ecdh]`. Use `[]` to skip OpenSSL across the application,
-  on native platforms, even when the dependency is transitive.
+- Enable X25519 and X448 by default. Set
+  `hooks.user_defines.diffie_hellman_native.enabled` to `false` to skip OpenSSL
+  across the application, on native platforms, even when the dependency is
+  transitive.
 - Supply a matched WebAssembly module and worker for `EcdhSession`. Add the
   matching assets explicitly in Flutter web or copy them with
   `dart run diffie_hellman_native:web` in a Dart web app.

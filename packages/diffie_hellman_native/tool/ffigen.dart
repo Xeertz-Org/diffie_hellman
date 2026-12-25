@@ -1,9 +1,8 @@
 import 'dart:io';
 
+import 'package:diffie_hellman_native/src/hook/build_crypto.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_source.dart';
 import 'package:ffigen/ffigen.dart';
-
-import '../hook/src/build_crypto.dart';
-import '../hook/src/openssl_source.dart';
 
 // Bump this namespace for incompatible changes to the native interface.
 // A missing asset must never resolve to the process's own OpenSSL symbols.

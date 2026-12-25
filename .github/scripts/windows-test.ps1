@@ -7,7 +7,7 @@ $env:OPENSSL = (Get-Command openssl.exe).Source
 $candidate = 'build/candidate'
 $archive = "$candidate/assets"
 $dll = "$archive/libcrypto-windows-$Architecture.dll"
-Copy-Item "$candidate/prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
+Copy-Item "$candidate/prebuilt.g.dart.txt" lib/src/hook/prebuilt.g.dart
 Copy-Item "$candidate/web_assets.g.dart.txt" lib/src/third_party/web_assets.g.dart
 Copy-Item "$archive/crypto.wasm", "$archive/runtime.mjs" lib/assets/
 dart pub get

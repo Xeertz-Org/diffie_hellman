@@ -50,6 +50,11 @@ git ls-files --cached --others --exclude-standard -- \
   'lib/*.dart' 'example/*.dart' \
   'test/*.dart' test/fixtures/faulty_worker.mjs \
   'hook/*.dart' 'tool/*.dart' | LC_ALL=C sort > "$stage/expected"
+# Pub rejects any other Dart file under hook at upload. Its dry run does not.
+if grep '^hook/' "$stage/expected" | grep -vxE 'hook/(build|link)\.dart'; then
+  echo 'Keep build hook helpers under lib/src.' >&2
+  exit 1
+fi
 cd "$stage/$package"
 if [[ -z $suffix && $package != . ]]; then
   # Resolve the main package from Pub before shipping the native package.

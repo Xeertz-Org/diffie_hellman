@@ -283,7 +283,7 @@ hooks:
 ```
 
 The package pins each file's size and SHA-256 digest in
-`hook/src/prebuilt.g.dart`. These checks apply to local files, downloads
+`lib/src/hook/prebuilt.g.dart`. These checks apply to local files, downloads
 and cache hits whenever the hook runs. The build reuses verified downloads
 across debug and release builds in the same project. A mismatched binary,
 a failed download or conflicting options stop the build. There is no
@@ -528,7 +528,7 @@ Use `--raw` on the compiled executable to collect individual samples.
 
 To update the bindings, verify the upstream release signature and checksum
 using the [OpenSSL release keys](https://openssl-library.org/source/).
-Update the release, byte count and checksum in `hook/src/openssl_source.dart`.
+Update the release, byte count and checksum in `lib/src/hook/openssl_source.dart`.
 Run `dart run tool/ffigen.dart` with libclang installed. An optional archive
 path avoids the generator download. The tool builds temporary headers and
 regenerates the bindings and symbol checks in the main package and the

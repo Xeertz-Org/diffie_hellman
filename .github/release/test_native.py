@@ -26,10 +26,10 @@ class BinaryReleaseTest(GitTest):
         tag = "libcrypto-ecdh-4.1.1-r2"
         branch = "binary/" + tag
         package = PACKAGES[NATIVE]["path"]
-        pins = package + "hook/src/prebuilt.g.dart"
+        pins = package + "lib/src/hook/prebuilt.g.dart"
         files = {
             package + "lib/src/third_party/openssl.record_use_mapping.g.dart": "symbols",
-            package + "hook/src/openssl_source.dart": "source",
+            package + "lib/src/hook/openssl_source.dart": "source",
             "tool/ecdh_worker.dart": "entry",
             "lib/src/web/module.dart": "loader",
         }
@@ -79,6 +79,23 @@ class BinaryReleaseTest(GitTest):
         linked = self.commit("linked pins", {})
         with self.assertRaisesRegex(ValueError, "only the generated"):
             native.candidate_source(linked)
+
+    def test_first_binary_release_keeps_its_original_paths(self):
+        tag = "libcrypto-ecdh-4.1.1-r1"
+        old = PACKAGES[NATIVE]["path"] + "hook/src/"
+        names = ("prebuilt.g.dart", "openssl_source.dart")
+        self.commit("binary", {old + name: name for name in names})
+        git("tag", tag)
+        for name in names:
+            git("rm", "-q", old + name)
+        self.commit("move helpers", {native.HOOK + name: name for name in names})
+        native.verify_package(tag)
+        for name in names:
+            with self.subTest(name=name):
+                Path(native.HOOK + name).write_text("different")
+                with self.assertRaisesRegex(ValueError, "differ"):
+                    native.verify_package(tag)
+                git("restore", native.HOOK + name)
 
     def test_binary_dispatch_is_maintainer_only(self):
         branch = "binary/libcrypto-ecdh-4.1.1-r2"

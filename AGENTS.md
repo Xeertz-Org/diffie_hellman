@@ -67,7 +67,7 @@ on `dev` or `master` first.
    `runtime.mjs`, tests the bundle and uploads `release-candidate-<source>`.
    Record the run ID. Review the checksums in `assets/SHA256SUMS`.
 3. On that same branch, make a single child commit for the reviewed
-   outputs. Copy `prebuilt.g.dart.txt` to `hook/src/prebuilt.g.dart` and
+   outputs. Copy `prebuilt.g.dart.txt` to `lib/src/hook/prebuilt.g.dart` and
    `web_assets.g.dart.txt` to `lib/src/third_party/web_assets.g.dart`.
    Copy both browser files from `assets/` to `lib/assets/`. These paths are
    relative to the native package. Commit only the changed outputs.

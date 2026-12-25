@@ -31,7 +31,7 @@ from plan import (
 class PolicyTest(unittest.TestCase):
     def test_package_tag_boundaries(self):
         self.assertEqual(tag(MAIN, "2.2.0"), "v2.2.0")
-        self.assertEqual(tag(NATIVE, "0.1.0"), "pub-diffie_hellman_native-v0.1.0")
+        self.assertEqual(tag(NATIVE, "0.1.0"), "native-v0.1.0")
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "output"
             env = {
@@ -53,7 +53,7 @@ class PolicyTest(unittest.TestCase):
                     "refs/heads/v2.2.0",
                     "refs/tags/v2.2.1",
                     "refs/tags/diffie_hellman-v2.2.0",
-                    "refs/tags/pub-diffie_hellman_native-v0.1.0",
+                    "refs/tags/native-v0.1.0",
                 ]:
                     os.environ["GITHUB_REF"] = ref
                     with self.subTest(ref=ref), self.assertRaises(ValueError):

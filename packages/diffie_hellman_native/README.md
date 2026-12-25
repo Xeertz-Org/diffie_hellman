@@ -466,9 +466,8 @@ try {
   labels always produce the same key.
 - A key created with `generate` cannot be saved later. Decide first.
 
-The [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart) reopens an identity
-and agrees on a new key. If you made encrypted backups with version 2.2.0 of
-the main package, see [how to recover them](https://github.com/Xeertz-Org/diffie_hellman/blob/master/README.md#upgrading-from-220).
+See the [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart),
+which reopens an identity and agrees on a new key.
 
 ## Development
 

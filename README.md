@@ -12,9 +12,6 @@ Linux, macOS, Windows and the web.
 > or `EcdhEngine` for synchronous native calls. Finite-field applications
 > can continue using pure Dart.
 
-**Upgrading from 2.2.0?** Version **3.0.0** removes password-protected
-backups. Finite-field code needs no changes. See [what to use instead](#upgrading-from-220).
-
 **Upgrading from 1.x?** Version **2.0.0** changed how the package encodes
 finite-field keys in text files (PEM). See how to [keep valid key pairs](#upgrading-from-1x)
 and [work with 1.x peers](#running-1x-and-200-together).
@@ -577,24 +574,15 @@ in both families. The package no longer encrypts private keys with a password.
 | `fromEncryptedPrivateKey` | `fromPrivateKeyBytes` |
 | `EcdhEncryptedPrivateKey` | Your app's protected storage |
 
-**Recover the keys in your encrypted backups before you upgrade.** Version 3.0.0
-cannot open them. You need the backup, its password and OpenSSL 3 or later.
+If you made an encrypted backup with a text password, OpenSSL 3 or later can
+extract the private bytes. They are the last 32 for X25519 or 56 for X448.
 
-1. The command below only accepts a password you can type. If yours is made of
-   random bytes, open the backup with version 2.2.0 and `exportable: true`.
-   Then export it again with a temporary text password.
-   Version 2.2.0 is retracted on pub.dev. If your `pubspec.lock` no longer
-   lists it, set `diffie_hellman: 2.2.0` under `dependency_overrides`.
-2. Extract the private bytes. They are the last 32 bytes for X25519 or the
-   last 56 for X448. Add `-inform DER` if you saved the backup with `toDer()`.
+```sh
+(umask 077 && openssl pkcs8 -in backup.pem -outform DER | tail -c 32 > private.key)
+```
 
-   ```sh
-   (umask 077 && openssl pkcs8 -in backup.pem -outform DER | tail -c 32 > private.key)
-   ```
-
-3. The new file is **not encrypted**. Open its bytes with `fromPrivateKeyBytes`
-   and compare the public key with the one you know. Then move the bytes to
-   protected storage and delete the file and any temporary backup.
+For any other password, first export the key again with 2.2.0. The new file is
+**not encrypted**. Move its bytes to protected storage, then delete it.
 
 ## Upgrading from 1.x
 

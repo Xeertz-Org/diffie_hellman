@@ -460,6 +460,8 @@ try {
   on each platform.
 - `EcdhEngine.fromPrivateKeyBytes` opens the same bytes synchronously on
   native platforms. OpenSSL derives the same public key every time.
+- Save the public key too and compare it after opening. Damaged bytes of the
+  right length would otherwise open as a different identity.
 - Agree on a fresh salt for every conversation. The same two pairs, salt and
   labels always produce the same key.
 - A key created with `generate` cannot be saved later. Decide first.

@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/engines/ecdh_engine.dart';
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
-import 'package:diffie_hellman/src/keys/ecdh_encrypted_private_key.dart';
 import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
 import 'package:diffie_hellman/src/session/dispatcher.dart';
 import 'package:diffie_hellman/src/session/protocol.dart';
@@ -20,23 +19,10 @@ final class EcdhDispatcher extends SessionDispatcher<EcdhEngine> {
 
   @override
   EcdhEngine open(Request request) => switch (request.operation) {
-    Operation.generate => EcdhEngine.generate(
-      request.curve!,
-      exportable: request.exportable,
-    ),
+    Operation.generate => EcdhEngine.generate(request.curve!),
     Operation.importKey => EcdhEngine.fromPrivateKeyBytes(
       request.secret!,
       curve: request.curve!,
-      exportable: request.exportable,
-    ),
-    Operation.restore => EcdhEngine.fromEncryptedPrivateKey(
-      EcdhEncryptedPrivateKey.fromDer(request.backup!),
-      password: request.secret!,
-      expectedPublicKey: EcdhPublicKey.fromBytes(
-        request.publicKey!,
-        curve: request.curve!,
-      ),
-      exportable: request.exportable,
     ),
     _ => throw StateError('Expected a key operation'),
   };
@@ -46,10 +32,6 @@ final class EcdhDispatcher extends SessionDispatcher<EcdhEngine> {
 
   @override
   void dispose(EcdhEngine engine) => engine.dispose();
-
-  @override
-  Uint8List backup(EcdhEngine engine, Uint8List password) =>
-      engine.exportEncryptedPrivateKey(password: password).toDer();
 
   @override
   Reply derive(EcdhEngine key, Request request) {

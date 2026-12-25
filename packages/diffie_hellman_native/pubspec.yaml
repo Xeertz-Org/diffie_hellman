@@ -29,7 +29,7 @@ dependencies:
 
 dev_dependencies:
   coverage: ^1.16.2
-  diffie_hellman: ^2.2.0
+  diffie_hellman: ^3.0.0
   ffigen: ^23.0.0
   # Older test compilers look for a snapshot removed from the Dart SDK.
   frontend_server_client: ^4.0.0

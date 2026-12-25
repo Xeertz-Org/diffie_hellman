@@ -5,12 +5,15 @@ or separate keys for sending and receiving. This package supports both
 finite-field (modular) and elliptic-curve Diffie-Hellman on Android, iOS,
 Linux, macOS, Windows and the web.
 
-> **New in 2.2.0 · Elliptic-curve Diffie-Hellman (ECDH)**
+> **Since 2.2.0 · Elliptic-curve Diffie-Hellman (ECDH)**
 >
 > Use **[X25519 and X448](#x25519-and-x448)** with the optional
 > `diffie_hellman_native` package. Choose `EcdhSession` on any platform
 > or `EcdhEngine` for synchronous native calls. Finite-field applications
 > can continue using pure Dart.
+
+**Upgrading from 2.2.0?** Version **3.0.0** removes password-protected
+backups. Finite-field code needs no changes. See [what to use instead](#upgrading-from-220).
 
 **Upgrading from 1.x?** Version **2.0.0** changed how the package encodes
 finite-field keys in text files (PEM). See how to [keep valid key pairs](#upgrading-from-1x)
@@ -18,7 +21,8 @@ and [work with 1.x peers](#running-1x-and-200-together).
 
 [Installation](#installation) · [Engine or session?](#choosing-an-engine-or-a-session) ·
 [Finite fields](#finite-field-diffie-hellman) · [Elliptic curves](#x25519-and-x448) ·
-[Key formats](#key-formats) · [Backups](#key-formats-and-backups)
+[Saving keys](#single-use-or-long-lived-keys) · [Limitations](#known-limitations) ·
+[Key formats](#key-formats)
 
 ## Installation
 
@@ -28,7 +32,7 @@ in pure Dart. It has no native build hook and needs no OpenSSL installation.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^2.2.0
+  diffie_hellman: ^3.0.0
 ```
 
 **Elliptic curves** · Dart 3.13 or later in the 3.x series. Add the optional
@@ -38,8 +42,8 @@ package to enable both X25519 and X448. It supplies OpenSSL as a
 
 ```yaml
 dependencies:
-  diffie_hellman: ^2.2.0
-  diffie_hellman_native: ^0.1.0
+  diffie_hellman: ^3.0.0
+  diffie_hellman_native: ^0.2.0
 ```
 
 After updating `pubspec.yaml`, run `dart pub get` or `flutter pub get`.
@@ -61,7 +65,16 @@ Both interfaces derive identical keys for the same inputs.
 
 All four interfaces work on supported native platforms. **In a browser,
 only elliptic-curve agreement requires a session.** The main package alone
-can read and write public keys and encrypted private key envelopes everywhere.
+can read and write public keys everywhere.
+
+### Which one to use
+
+| Where your code runs | Finite fields | X25519 and X448 |
+| --- | --- | --- |
+| Browser | `DhSession` | `EcdhSession` |
+| Flutter app on mobile or desktop | `DhSession` | `EcdhSession` |
+| Command-line tool | `DhPkcs3Engine` | `EcdhEngine` |
+| Server | `DhSession`, or engines in your own isolates | `EcdhSession`, or engines in your own isolates |
 
 ### Recommended practices
 
@@ -69,21 +82,65 @@ can read and write public keys and encrypted private key envelopes everywhere.
   manage. It avoids worker startup and message passing, but blocks the caller
   until the operation finishes. Adding `await` alone cannot move a synchronous
   calculation into the background.
-- **Choose a session** for a Flutter user interface, password-based backups
-  or code shared between native apps and browsers. A background Dart isolate
-  or Web Worker keeps the interface responsive at the cost of startup and
-  message passing. Sessions can share a worker and queue requests, so opening
-  several sessions does not guarantee parallel execution.
+- **Choose a session** for a Flutter user interface or code shared between
+  native apps and browsers. A background Dart isolate or Web Worker keeps the
+  interface responsive at the cost of startup and message passing. Sessions
+  can share a worker and queue requests, so opening several sessions does not
+  guarantee parallel execution.
 - **Keep one session per key pair** for as long as your protocol allows.
   In a `finally` block, call `await session.dispose()` for either session or
   `engine.dispose()` for `EcdhEngine`. `DhPkcs3Engine` needs no disposal.
-- **Decide whether to save the key pair.** `DhSession` can open a saved pair
-  but cannot export its private key. To keep a finite-field pair, generate it
-  with `DhPkcs3Engine`, then [reopen it in a session](#save-a-pair-and-reopen-it).
-  For elliptic curves, set `exportable: true` on `EcdhEngine` or `EcdhSession`
-  to create [encrypted backups][ecdh-backups].
+- **Decide whether to save the key pair** before you create it. A session
+  never exports its private key. See [single-use or long-lived keys](#single-use-or-long-lived-keys).
 - **Avoid the raw shared secret** unless your protocol requires it. Only
   `DhPkcs3Engine` returns it.
+
+### Single-use or long-lived keys
+
+- **Single-use keys** protect one exchange. Create them with `generate`, then
+  dispose of them. If another key is stolen later, past exchanges stay
+  protected. Choose these unless your protocol says otherwise.
+- **Long-lived keys** give a user, server or device an identity that others
+  already know. If the private key is stolen, past exchanges that relied only
+  on that pair are exposed too. Many protocols combine both kinds.
+
+To reuse a pair, follow the same three steps for either family.
+
+| Step | Finite fields | X25519 and X448 |
+| --- | --- | --- |
+| Create | `DhPkcs3Engine.fromGroup(group).generateKeyPair()` | `curve.generatePrivateKeyBytes()` |
+| Save in protected storage | `toPem()` of both keys | The private bytes and `toPem()` of the public key |
+| Reopen | [`DhSession.fromKeyPair`](#save-a-pair-and-reopen-it) | [`EcdhSession.fromPrivateKeyBytes`](#save-a-curve-key-and-reopen-it) |
+
+**The package neither encrypts nor stores private keys. Your app must protect them.**
+
+- **Mobile and desktop** — Use the platform's protected storage, such as
+  Keychain on Apple systems or Keystore on Android. In Flutter, a package like
+  [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage)
+  gives access to it. Never use a plain file, app preferences or logs.
+- **Server** — Use a secret manager or the operating system's credential store.
+- **Browser** — Prefer single-use keys. See the [limitations](#known-limitations).
+
+Reopening starts a new session with the same pair. The same two pairs, salt
+and labels always produce the same key, so **agree on a fresh salt for every
+conversation**.
+
+### Known limitations
+
+- **Browsers have no protected storage like a phone's.** A malicious script in
+  your page can read or use whatever the page can. If you must save a key
+  there, serve the app over HTTPS with a strict content security policy.
+- **`DhPkcs3Engine` blocks the page while it works.** With `ffdhe3072`, one
+  derivation can take a few tenths of a second in an app compiled to
+  JavaScript. Use `DhSession` instead. Creating a finite-field pair to save
+  still needs the engine and blocks once.
+- **`EcdhEngine` is unavailable in browsers.** Use `EcdhSession`.
+- **Dart cannot guarantee that a key is erased from memory.** This applies to
+  all finite-field private keys and to any bytes you save or import. Curve keys
+  created with `generate` stay inside OpenSSL until you dispose of them.
+- **Finite-field calculations do not run in constant time.** Their duration
+  may leak information about the key. On a server that reuses one key for
+  a long time, prefer X25519 or X448.
 
 ### Checking availability
 
@@ -112,8 +169,8 @@ native platforms. Keep these checks out of widget builds and request loops.
   `DhSession.generate` or `DhSession.fromKeyPair`. It uses `DhPublicKey`
   and returns `DhDirectionalKeys` for two-way communication.
 - **[Elliptic curves](#asynchronous-sessions)** — Open an `EcdhSession` with
-  `generate`, `fromPrivateKeyBytes` or `fromEncryptedPrivateKey`. It uses
-  `EcdhPublicKey` and returns `EcdhDirectionalKeys` for two-way communication.
+  `generate` or `fromPrivateKeyBytes`. It uses `EcdhPublicKey` and returns
+  `EcdhDirectionalKeys` for two-way communication.
 
 Both sessions extend `KeyAgreementSession<PublicKey, Keys>`. Exchange and
 authenticate `publicKey`, then await `deriveKey` or `deriveDirectionalKeys`.
@@ -237,9 +294,8 @@ worker. Disposal releases references. Dart integers cannot be reliably erased.
 
 ### Save a pair and reopen it
 
-A session never exports its private key, even when you supplied the pair.
-If you need the same pair later, generate it with the engine and save both
-keys before opening the session.
+If you need a [long-lived pair](#single-use-or-long-lived-keys), generate it
+with the engine and save both keys before opening the session.
 
 ```dart
 import 'package:diffie_hellman/diffie_hellman.dart';
@@ -265,9 +321,7 @@ Future<DhSession> openPair(
 );
 ```
 
-**The private PEM is not encrypted.** Keep it in the platform's secure storage
-or encrypt it before writing it to disk. Finite-field keys have no built-in
-encrypted backup.
+**The private PEM is not encrypted.** Keep it in protected storage.
 
 ### Browser setup for finite fields
 
@@ -337,10 +391,9 @@ Try the [X25519 engine example][ecdh-engine] or the
 
 ### Asynchronous sessions
 
-Use `EcdhSession` for shared application code or to keep password operations
-off the main thread. The private key belongs to a background Dart isolate
-on native platforms and a dedicated worker in a browser. Supply
-[`webAssets` for a browser][ecdh-web].
+Use `EcdhSession` for shared application code or a responsive interface.
+The private key belongs to a background Dart isolate on native platforms and
+a dedicated worker in a browser. Supply [`webAssets` for a browser][ecdh-web].
 Omit them on native platforms.
 
 ```dart
@@ -369,11 +422,63 @@ Future<Uint8List> agreeAsync(
 }
 ```
 
-Await `fromPrivateKeyBytes`, `fromEncryptedPrivateKey`, `deriveDirectionalKeys`
-and `exportEncryptedPrivateKey` in the same way. Keep sessions in their
-creating isolate. Disposal rejects new work and waits for submitted requests.
-A stopped worker invalidates all its sessions. Start a fresh authenticated
-exchange or restore a trusted backup.
+Await `fromPrivateKeyBytes` and `deriveDirectionalKeys` in the same way. Keep
+sessions in their creating isolate. Disposal rejects new work and waits for
+submitted requests. A stopped worker invalidates all its sessions. Start a
+fresh authenticated exchange with a new session.
+
+### Save a curve key and reopen it
+
+For a [long-lived key](#single-use-or-long-lived-keys), create the private bytes
+once and save them with the public key. At each launch, open the saved bytes
+with a session, or with `EcdhEngine` on native platforms.
+
+```dart
+import 'dart:typed_data';
+
+import 'package:diffie_hellman/diffie_hellman.dart';
+
+Future<({String publicPem, Uint8List privateBytes})> createKey(
+  EcdhCurve curve, {
+  EcdhWebAssets? webAssets,
+}) async {
+  final privateBytes = curve.generatePrivateKeyBytes();
+  final session = await EcdhSession.fromPrivateKeyBytes(
+    privateBytes,
+    curve: curve,
+    webAssets: webAssets,
+  );
+  try {
+    return (publicPem: session.publicKey.toPem(), privateBytes: privateBytes);
+  } finally {
+    await session.dispose();
+  }
+}
+
+Future<EcdhSession> openKey(
+  String publicPem,
+  Uint8List privateBytes, {
+  EcdhWebAssets? webAssets,
+}) async {
+  final expected = EcdhPublicKey.fromPem(publicPem);
+  final session = await EcdhSession.fromPrivateKeyBytes(
+    privateBytes,
+    curve: expected.curve,
+    webAssets: webAssets,
+  );
+  if (session.publicKey != expected) {
+    await session.dispose();
+    throw StateError('The stored keys do not match');
+  }
+  return session;
+}
+```
+
+**The private bytes are not encrypted.** Keep them in protected storage. Any
+bytes of the right length are a valid private key, so the comparison above is
+the only sign of damaged data. If a saved key is missing or does not match,
+never replace it automatically. Your peers would see a different identity.
+See the [runnable example][ecdh-persistence].
 
 ### Synchronous native engines
 
@@ -412,7 +517,7 @@ Create `local` with `EcdhEngine.generate(curve)`, where `curve` is
 the session parameters. Always call `local.dispose()` in a `finally` block.
 Keep the engine in one isolate. Public keys remain usable after disposal.
 
-### Key formats and backups
+### Curve key formats
 
 - In addition to raw bytes, public keys support
   [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410) binary DER
@@ -425,17 +530,11 @@ Keep the engine in one isolate. Public keys remain usable after disposal.
   on native platforms or in WebAssembly memory in a browser. To import a
   key you already own, pass the bytes and curve to `fromPrivateKeyBytes`.
   Protect and erase the caller's copy separately.
-- Private key export is disabled by default. For persistent identities, set
-  `exportable: true`, then call `exportEncryptedPrivateKey` with a password.
-  Store the encrypted PKCS#8 file with integrity protection and the password
-  separately. To restore an engine or session, call `fromEncryptedPrivateKey`
-  with a trusted **local** public key. See the [backup profile and example][ecdh-backups]
-  before storing keys. Password operations on `EcdhEngine` block the caller.
 
 ### Native build options
 
 The build downloads and verifies one
-[OpenSSL library](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r1)
+[OpenSSL library](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r2)
 per compatible native target. The app needs no runtime download.
 To change how the build obtains OpenSSL, set [`build_mode`][ecdh-build]
 in the native package's build hook settings. Use `local` with `local_path`
@@ -461,10 +560,44 @@ separately. The package still requires Dart 3.13 or later. When disabling the
 library in an existing Flutter macOS build, run `flutter clean` before
 `flutter pub get` to remove the old framework.
 
+## Upgrading from 2.2.0
+
+Version **3.0.0** uses [one pattern](#single-use-or-long-lived-keys) to save keys
+in both families. The package no longer encrypts private keys with a password.
+
+- Finite-field code and saved keys stay the same.
+- If you use X25519 or X448, update `diffie_hellman_native` to `^0.2.0` too.
+- In browsers, install the web files into a new directory and deploy them with
+  your app. The installer never overwrites existing files, and the package
+  rejects files from an earlier version.
+
+| Removed | Use instead |
+| --- | --- |
+| `exportable`, `isExportable`, `exportEncryptedPrivateKey` | `curve.generatePrivateKeyBytes()` before opening the key |
+| `fromEncryptedPrivateKey` | `fromPrivateKeyBytes` |
+| `EcdhEncryptedPrivateKey` | Your app's protected storage |
+
+**Recover the keys in your encrypted backups before you upgrade.** Version 3.0.0
+cannot open them. You need the backup, its password and OpenSSL 3 or later.
+
+1. The command below only accepts a password you can type. If yours is made of
+   random bytes, open the backup with version 2.2.0 and `exportable: true`.
+   Then export it again with a temporary text password.
+2. Extract the private bytes. They are the last 32 bytes for X25519 or the
+   last 56 for X448. Add `-inform DER` if you saved the backup with `toDer()`.
+
+   ```sh
+   (umask 077 && openssl pkcs8 -in backup.pem -outform DER | tail -c 32 > private.key)
+   ```
+
+3. The new file is **not encrypted**. Open its bytes with `fromPrivateKeyBytes`
+   and compare the public key with the one you know. Then move the bytes to
+   protected storage and delete the file and any temporary backup.
+
 ## Upgrading from 1.x
 
 Version **2.0.0** introduced standard integer encoding for finite-field keys
-in PEM files. Keys already saved in this format need no conversion for 2.2.0.
+in PEM files. Keys already saved in this format need no further conversion.
 Adding elliptic-curve support does not change your existing group or keys.
 
 Use `fromLegacyPem()` for 1.1.0–1.4.0 exports and `fromPem()` for standard PEM.
@@ -625,6 +758,6 @@ Include the relevant notices when distributing your application.
 [ecdh-engine]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/example.dart
 [ecdh-session]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/session.dart
 [ecdh-web]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/README.md#browser-setup
-[ecdh-backups]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/README.md#optional-encrypted-backups
+[ecdh-persistence]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart
 [ecdh-targets]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/README.md#use-local-binaries
 [ecdh-build]: https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/README.md#choose-how-to-obtain-openssl

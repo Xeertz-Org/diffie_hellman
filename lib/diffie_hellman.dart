@@ -18,6 +18,11 @@
 /// Dispose of each session or elliptic engine in a `finally` block.
 /// Public key formats work on all platforms without the native library.
 ///
+/// Sessions never export private keys. For a long-lived identity, create and
+/// save the pair first with [DhPkcs3Engine.generateKeyPair] or
+/// [EcdhCurve.generatePrivateKeyBytes]. Reopen it with [DhSession.fromKeyPair]
+/// or [EcdhSession.fromPrivateKeyBytes]. Your app must protect the saved keys.
+///
 /// To migrate keys exported by this package's 1.x releases, use
 /// [DhPublicKey.fromLegacyPem] and [DhPrivateKey.fromLegacyPem]. Verify
 /// the pair with [DhPkcs3Engine.fromKeyPair] before updating storage.
@@ -33,7 +38,6 @@ export 'src/keys/dh_key_encoding.dart';
 export 'src/keys/dh_private_key.dart';
 export 'src/keys/dh_public_key.dart';
 export 'src/keys/directional_keys.dart';
-export 'src/keys/ecdh_encrypted_private_key.dart';
 export 'src/keys/ecdh_public_key.dart';
 export 'src/session/key_agreement_session.dart';
 export 'src/session/web_assets.dart' show DhWebAssets, EcdhWebAssets;

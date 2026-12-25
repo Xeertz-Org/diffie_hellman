@@ -11,9 +11,8 @@ this dependency.
 synchronously and asynchronously through the main package.
 
 On native platforms, use `EcdhEngine` when you can block the caller.
-Prefer `EcdhSession` for responsive user interfaces, encrypted backups or
-shared native and browser code. Both derive the same keys for the same
-inputs. See [choosing an engine or a session](https://github.com/Xeertz-Org/diffie_hellman/blob/master/README.md#choosing-an-engine-or-a-session).
+Prefer `EcdhSession` for responsive user interfaces or shared native and
+browser code. Both derive the same keys for the same inputs. See [choosing an engine or a session](https://github.com/Xeertz-Org/diffie_hellman/blob/master/README.md#choosing-an-engine-or-a-session).
 
 ## Installation
 
@@ -22,8 +21,8 @@ application's `pubspec.yaml`.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^2.2.0
-  diffie_hellman_native: ^0.1.0
+  diffie_hellman: ^3.0.0
+  diffie_hellman_native: ^0.2.0
 ```
 
 For a local checkout, point the main dependency at the repository root
@@ -50,10 +49,10 @@ void main() {
 
 ### Disable native OpenSSL
 
-Native builds include X25519, X448 and encrypted private key backups by
-default. To skip OpenSSL for the whole app, even when another package depends
-on `diffie_hellman_native`, configure the [Dart build hook](https://dart.dev/tools/hooks)
-in your app's `pubspec.yaml`. For a Pub workspace, use the workspace root.
+Native builds include X25519 and X448 by default. To skip OpenSSL for the
+whole app, even when another package depends on `diffie_hellman_native`,
+configure the [Dart build hook](https://dart.dev/tools/hooks) in your app's
+`pubspec.yaml`. For a Pub workspace, use the workspace root.
 
 ```yaml
 hooks:
@@ -98,9 +97,9 @@ obtain `dh.mjs` separately from the main package.
 
 The elliptic-curve worker runs
 OpenSSL 4.1.1 compiled to WebAssembly, whether the app itself is compiled
-to JavaScript or WebAssembly. Both curves, directional derivation and
-encrypted backups use the same formats as the native engines. Applications
-choose these files explicitly. The native build hook does not bundle them.
+to JavaScript or WebAssembly. Both curves and directional derivation give
+the same results as the native engines. Applications choose these files
+explicitly. The native build hook does not bundle them.
 
 ### Dart web
 
@@ -207,8 +206,8 @@ Treat both as failures and fix the installation before continuing.
   disposal and stops after the last session. If it stops unexpectedly or
   fails to respond for 30 seconds with work pending, open new sessions.
   As with native operations, the library cannot guarantee erasure of every
-  copy made by the runtime. Use [encrypted backups](#optional-encrypted-backups)
-  only with trusted storage and an authenticated record of the local identity.
+  copy made by the runtime. Browsers offer no protected storage like a phone's,
+  so prefer single-use keys there.
 
 ## Choose how to obtain OpenSSL
 
@@ -228,7 +227,7 @@ targets. It compiles from source if you supply `openssl_archive`, enable a
 compiler sanitizer or target an Android or Apple version below the minimum
 in the table. Flutter still needs the tools for building and signing the app.
 
-[binaries]: https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r1
+[binaries]: https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r2
 
 ### Use local binaries
 
@@ -279,7 +278,7 @@ hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r1/
+      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r2/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -426,7 +425,8 @@ with that label as `info`.
 
 ## Key lifetime
 
-Generate a fresh pair for each session. Keep the engine in one Dart isolate.
+Generate a fresh pair for each session unless your protocol needs a
+[long-lived key](#long-lived-keys). Keep the engine in one Dart isolate.
 `dispose()` releases the private key and is safe to repeat. A native finalizer
 provides a fallback. The public key remains readable after disposal.
 
@@ -436,73 +436,37 @@ public key. The caller owns the input and the returned application keys.
 Protect them and erase mutable copies when done. Dart cannot guarantee
 erasure of all copies.
 
-Private key export is disabled by default. The engine never returns an
-unencrypted private key or a raw shared secret. This is an API restriction.
-The native memory belongs to the application process.
+Neither interface returns a private key or a raw shared secret. This is an
+API restriction. The native memory belongs to the application process.
 
-## Optional encrypted backups
+## Long-lived keys
 
-Only persist a pair if the protocol needs the same public key after a restart.
-Enable export when creating that engine. The same option is available on the
-curve-specific constructors and when importing existing private bytes.
+Only save a key if the protocol needs the same public key after a restart.
+Create the private bytes yourself, save them and open them each time.
 
 ```dart
-final local = EcdhEngine.generate(curve, exportable: true);
+final secret = curve.generatePrivateKeyBytes();
+// Save the bytes in your app's protected storage before opening them.
+final local = await EcdhSession.fromPrivateKeyBytes(secret, curve: curve);
 try {
-  final backup = local.exportEncryptedPrivateKey(password: password);
-  // Store backup.toDer() or backup.toPem() with integrity protection.
-  // Keep local.publicKey.toDer() as a trusted record of the local identity.
+  // Use local.publicKey, local.deriveKey(...) or local.deriveDirectionalKeys(...).
 } finally {
-  local.dispose();
+  await local.dispose();
 }
 ```
 
-On the next launch, obtain the password from a separate protected source.
-Pass the trusted **local** public key. It determines the curve. OpenSSL
-decrypts the private key in native memory. The engine checks its algorithm
-and public key before allowing an exchange.
+- **The bytes are the unencrypted private key.** This package neither encrypts
+  nor stores them. See [where to keep them](https://github.com/Xeertz-Org/diffie_hellman/blob/master/README.md#single-use-or-long-lived-keys)
+  on each platform.
+- `EcdhEngine.fromPrivateKeyBytes` opens the same bytes synchronously on
+  native platforms. OpenSSL derives the same public key every time.
+- Agree on a fresh salt for every conversation. The same two pairs, salt and
+  labels always produce the same key.
+- A key created with `generate` cannot be saved later. Decide first.
 
-```dart
-final local = EcdhEngine.fromEncryptedPrivateKey(
-  EcdhEncryptedPrivateKey.fromDer(encryptedDer),
-  password: password,
-  expectedPublicKey: EcdhPublicKey.fromDer(trustedPublicDer),
-);
-try {
-  // Use local.deriveKey(...) or local.deriveDirectionalKeys(...).
-} finally {
-  local.dispose();
-}
-```
-
-- Use a strong secret in a `Uint8List` of 1 to 1024 bytes. For example, use
-  32 random bytes held in the platform's protected storage. The library uses
-  the exact bytes, including zeros. Erase your mutable copy after use.
-- Backups use [encrypted PKCS#8](https://www.rfc-editor.org/rfc/rfc5958.html#section-3).
-  For text, use `toPem()` and `EcdhEncryptedPrivateKey.fromPem()` with the
-  `ENCRYPTED PRIVATE KEY` label. Unencrypted private files are rejected.
-- The [OpenSSL profile](https://docs.openssl.org/4.1/man1/openssl-pkcs8/)
-  uses PBES2, PBKDF2-HMAC-SHA256 with 600,000 iterations, and AES-256-CBC.
-  Every export gets a fresh 16-byte salt and initialization vector. Imports
-  accept the same encoding with 600,000 to 1,000,000 iterations and an 8-
-  or 16-byte salt. The optional [PBKDF2 key length](https://www.rfc-editor.org/rfc/rfc8018.html#appendix-A.2)
-  may be omitted or set to 32 bytes, as in Java's SunJCE provider.
-  Set `-v2 aes-256-cbc -v2prf hmacWithSHA256 -iter 600000` when using
-  `openssl pkcs8 -topk8`.
-- AES-CBC does not authenticate a backup. Verify storage integrity before
-  opening it. For example, compare the SHA-256 digest of the encrypted DER
-  with one kept alongside the file length and local public key in a
-  separate trusted record. Protect that record against substitution.
-  Never offer decryption of untrusted files as a network service.
-- A restored engine has export disabled by default. To change a password,
-  restore with `exportable: true`, make a new backup and verify it before
-  replacing the old one. Old copies still open with the old password.
-- The package leaves storage and secret recovery to the application.
-  Losing the password or the backup prevents recovery from that copy.
-  These operations are synchronous and intentionally expensive. On Flutter,
-  create, use and dispose the engine in the same worker isolate. See the
-  [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart), which writes only encrypted
-  bytes to a temporary file and keeps the trusted record in memory.
+The [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart) reopens an identity
+and agrees on a new key. If you made encrypted backups with version 2.2.0 of
+the main package, see [how to recover them](https://github.com/Xeertz-Org/diffie_hellman/blob/master/README.md#upgrading-from-220).
 
 ## Development
 

@@ -110,7 +110,7 @@ final class SessionClient {
     final size = reply.bytes?.length;
     final second = reply.second?.length;
     return switch (request.operation) {
-      Operation.generate || Operation.importKey || Operation.restore =>
+      Operation.generate || Operation.importKey =>
         reply.handle > 0 &&
             size == (request.curve?.keyLength ?? request.domain!.p.length) &&
             second == null,
@@ -118,12 +118,11 @@ final class SessionClient {
         reply.handle == 0 &&
             size == request.length &&
             second == (request.secondInfo == null ? null : request.length),
-      Operation.backup => reply.handle == 0 && size != null && second == null,
       Operation.close => reply.handle == 0 && size == null && second == null,
     };
   }
 
-  // Time out an unresponsive worker, not a healthy queue of slow backups.
+  // Time out an unresponsive worker, not a healthy queue of requests.
   void _armTimeout() {
     _timer?.cancel();
     _timer = _pending.isEmpty ? null : Timer(_pending.values.first.$2, _fail);

@@ -1,5 +1,9 @@
 ## 0.1.0
 
+### Breaking changes
+
+- native: remove `features`; use `enabled: false` to skip OpenSSL
+
 ### Added
 
 - Provide the optional OpenSSL 4.1.1 code asset for X25519 and X448 in

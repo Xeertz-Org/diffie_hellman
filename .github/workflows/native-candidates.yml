@@ -3,6 +3,10 @@ name: Native release candidates
 on:
   workflow_dispatch:
     inputs:
+      source:
+        description: Full commit ID at the tip of binary/<tag> before updating the native pins
+        type: string
+        required: true
       intel:
         description: Build Apple targets on Intel Macs
         type: boolean
@@ -20,7 +24,25 @@ defaults:
     working-directory: packages/diffie_hellman_native
 
 jobs:
+  authorize:
+    if: github.ref == 'refs/heads/master' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: check
+        working-directory: .
+        env:
+          SOURCE: ${{ inputs.source }}
+        run: python3 .github/release/native.py build "$SOURCE"
+
   build:
+    needs: authorize
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.source }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ env.DART_VERSION }}
@@ -74,6 +97,7 @@ jobs:
           if-no-files-found: error
 
   web:
+    needs: authorize
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -83,21 +107,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.source }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ env.DART_VERSION }}
           cache: false
-      - name: Reproduce the ECDH worker and OpenSSL WebAssembly module
-        run: bash .github/scripts/verify-web.sh
+      - name: Build the ECDH worker and OpenSSL WebAssembly module
+        run: bash .github/scripts/native-web.sh --build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-web
+          path: packages/diffie_hellman_native/build/web/
+          if-no-files-found: error
 
   assemble:
-    needs: [build, web]
+    needs: [authorize, build, web]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.source }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ env.DART_VERSION }}
@@ -106,20 +137,32 @@ jobs:
         with:
           pattern: native-*
           merge-multiple: true
-          path: packages/diffie_hellman_native/build/candidate
-      - run: |
+          path: packages/diffie_hellman_native/build/candidate/assets
+      - name: Assemble and test the source-bound candidate
+        env:
+          TAG: ${{ needs.authorize.outputs.tag }}
+        run: |
+          dir=build/candidate
+          mv "$dir/assets/web_assets.g.dart" "$dir/web_assets.g.dart.txt"
+          cp "$dir/web_assets.g.dart.txt" lib/src/third_party/web_assets.g.dart
+          mv "$dir/assets/"{crypto.wasm,runtime.mjs} lib/assets/
           dart pub get
-          dart --packages=.dart_tool/package_config.json tool/prepare_release.dart build/candidate
-          cp build/candidate/prebuilt.g.dart.txt hook/src/prebuilt.g.dart
-          dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --check build/candidate
+          tool=(dart --packages=.dart_tool/package_config.json)
+          [[ $("${tool[@]}" tool/prepare_release.dart --tag) == "$TAG" ]]
+          "${tool[@]}" tool/build_web.dart --verify
+          "${tool[@]}" tool/prepare_release.dart "$dir/assets"
+          mv "$dir/assets/prebuilt.g.dart.txt" "$dir/"
+          cp "$dir/prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
+          "${tool[@]}" tool/prepare_release.dart --check "$dir/assets"
           dart analyze --fatal-infos
-          dart --packages=.dart_tool/package_config.json tool/build_native.dart --verify-local build/candidate
-          printf '\nhooks:\n  user_defines:\n    diffie_hellman_native:\n      build_mode: local\n      local_path: build/candidate\n' >> pubspec.yaml
+          "${tool[@]}" tool/build_native.dart --verify-local "$dir/assets"
+          printf '\nhooks:\n  user_defines:\n    diffie_hellman_native:\n      build_mode: local\n      local_path: %s/assets\n' "$dir" >> pubspec.yaml
           dart pub get
           OPENSSL=openssl dart test -r expanded
+          dart test -p chrome -c dart2js,dart2wasm -r expanded test/ecdh_session_test.dart test/web_assets_test.dart
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-candidate
+          name: release-candidate-${{ inputs.source }}
           path: packages/diffie_hellman_native/build/candidate/
           if-no-files-found: error
 
@@ -142,6 +185,7 @@ jobs:
           GIT_CONFIG_VALUE_0: 'false'
         with:
           persist-credentials: false
+          ref: ${{ inputs.source }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           sdk: ${{ env.DART_VERSION }}
@@ -149,7 +193,7 @@ jobs:
           architecture: ${{ matrix.arch }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-candidate
+          name: release-candidate-${{ inputs.source }}
           path: packages/diffie_hellman_native/build/candidate
       - name: Test the main package without native assets
         working-directory: .

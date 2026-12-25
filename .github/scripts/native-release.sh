@@ -54,9 +54,9 @@ if [[ $mode == --check || $mode == --publish ]]; then
   changes=$(git status --porcelain)
   [[ -z $changes ]] || fail 'Use a clean checkout of the reviewed revision.'
   head=$(git rev-parse HEAD)
-  branch=$(gh api "repos/$repo" --jq .default_branch)
-  [[ $(gh api "repos/$repo/branches/$branch" --jq .commit.sha) == "$head" ]] ||
-    fail 'The default branch has moved. Review the candidate again.'
+  [[ $(gh api "repos/$repo/git/ref/heads/binary/$tag" --jq .object.sha) == "$head" ]] ||
+    fail 'Expected the reviewed binary branch tip. Check the draft again.'
+  "${tool[@]}" tool/build_web.dart --verify
   draft=$(gh release view "$tag" --repo "$repo" --json databaseId,isDraft,targetCommitish)
   id=$(jq -er --arg head "$head" 'select(.isDraft and .targetCommitish == $head) | .databaseId' <<< "$draft") ||
     fail 'Expected a draft from this revision.'

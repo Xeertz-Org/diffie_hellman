@@ -583,6 +583,8 @@ cannot open them. You need the backup, its password and OpenSSL 3 or later.
 1. The command below only accepts a password you can type. If yours is made of
    random bytes, open the backup with version 2.2.0 and `exportable: true`.
    Then export it again with a temporary text password.
+   Version 2.2.0 is retracted on pub.dev. If your `pubspec.lock` no longer
+   lists it, set `diffie_hellman: 2.2.0` under `dependency_overrides`.
 2. Extract the private bytes. They are the last 32 bytes for X25519 or the
    last 56 for X448. Add `-inform DER` if you saved the backup with `toDer()`.
 

@@ -2,10 +2,25 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
-from plan import POLICY, STATE, ancestor, exists, git, plan, read, require
+from plan import (
+    MAIN,
+    NATIVE,
+    PACKAGES,
+    POLICY,
+    STATE,
+    affected,
+    ancestor,
+    changed,
+    exists,
+    git,
+    plan,
+    read,
+    require,
+)
 
 
 def api(endpoint, *, method=None, token=None, **data):
@@ -51,13 +66,61 @@ def open_pr(branch, base, title, body, draft):
     print(pr["html_url"])
 
 
+def review_packages(paths):
+    if STATE in paths:
+        return set()  # A version sync only copies release metadata.
+    targets = affected(paths)
+    if targets:
+        return targets
+    # Include standalone docs and tests without assigning a release impact.
+    if any(path.startswith(PACKAGES[NATIVE]["path"]) for path in paths):
+        targets.add(NATIVE)
+    if "README.md" in paths or any(
+        path.startswith(("test/", "example/", "tool/")) for path in paths
+    ):
+        targets.add(MAIN)
+    return targets
+
+
+def change_summary(start, source, packages, *, initial):
+    # The first dev merge imported work since the published package on a second parent.
+    history = "--ancestry-path" if initial else "--first-parent"
+    commits = git("log", "--reverse", history, "--format=%H%x09%P%x09%s", f"{start}..{source}")
+    groups = {name: [] for name in packages}
+    other = []
+    for line in commits.splitlines():
+        sha, parents, title = line.split("\t", 2)
+        match = re.search(r" \((#[0-9]+)\)$", title)
+        # A branch merge would repeat all the imported changes.
+        paths = changed(parents, sha) if len(parents.split()) == 1 else set()
+        if not match and STATE in paths:
+            continue  # Generated metadata without a pull request.
+        item = f"- {match[1]} — {title[: match.start()]}" if match else f"- {sha[:12]} — {title}"
+        selected = review_packages(paths).intersection(groups)
+        if not selected:
+            other.append(item)
+        for name in selected:
+            groups[name].append(item)
+
+    sections = [
+        f"### {name} {packages[name]}\n\n" + "\n".join(items)
+        for name, items in groups.items()
+        if items
+    ]
+    if other:
+        sections.append("### Other changes\n\n" + "\n".join(other))
+    return "\n\n".join(sections)
+
+
 def prepare(*, open_only=False):
     base, source = tip("master"), tip("dev")
     if not exists(base, ".github/release/policy.json"):
         print("Waiting for the release infrastructure on master.")
         return
     initial = not exists(base, STATE)
-    if not initial:
+    if initial:
+        start = POLICY["bootstrap"]["published"]
+    else:
         previous = json.loads(read(base, STATE))
         if not exists(source, STATE) or read(base, STATE) != read(source, STATE):
             open_pr(
@@ -76,7 +139,8 @@ def prepare(*, open_only=False):
         ):
             print("Development matches the published tree.")
             return
-        require(ancestor(previous["source"], source), "Missing previous development history")
+        start = previous["source"]
+        require(ancestor(start, source), "Missing previous development history")
 
     release = plan(base, source)
     branch = release.branch
@@ -88,7 +152,7 @@ def prepare(*, open_only=False):
         "## Summary\n\n"
         + release.title
         + "\n\n## Changes\n\n"
-        + "\n".join(f"- {name} {value}" for name, value in release.state["packages"].items())
+        + change_summary(start, source, release.state["packages"], initial=initial)
         + "\n\n## Test plan\n\nMark ready to run the platform checks. Use a merge commit to retain each development change. "
         "Merging authorizes publication of the versions above.\n\n## Refs\n\n"
         f"Source {source}\n\nBase {base}"

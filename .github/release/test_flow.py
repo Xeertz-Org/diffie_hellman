@@ -137,6 +137,68 @@ class PolicyTest(unittest.TestCase):
                 impacts("ci(key): repair", [path])
         self.assertFalse(impacts("docs(guide): explain", ["README.md"]))
 
+    def test_platform_coverage_follows_release_inputs(self):
+        native = PACKAGES[NATIVE]["path"]
+        for path, suite in [
+            ("README.md", "none"),
+            (native + "CHANGELOG.md", "none"),
+            ("lib/src/engines/dh_pkcs3_engine.dart", "desktop"),
+            ("lib/assets/dh.mjs", "desktop"),
+            ("lib/src/utils/bytes.dart", "desktop"),
+            ("test/example_test.dart", "desktop"),
+            ("example/session.dart", "desktop"),
+            (native + "example/persistence.dart", "desktop"),
+            ("pubspec.yaml", "full"),
+            ("lib/src/engines/ecdh_engine.dart", "full"),
+            ("lib/src/session/native_endpoint.dart", "full"),
+            ("lib/src/third_party/openssl.g.dart", "full"),
+            ("lib/src/native/openssl_provider.dart", "full"),
+            (native + "hook/src/prebuilt.g.dart", "full"),
+            (native + "lib/assets/crypto.wasm", "full"),
+            (native + "pubspec.yaml", "full"),
+            (".github/release/client/mobile.sh", "full"),
+            (".github/workflows/release-platforms.yml", "full"),
+        ]:
+            with self.subTest(path=path):
+                paths = {"README.md", path}
+                self.assertEqual(check.platform_suite("release", paths), suite)
+                self.assertEqual(check.platform_suite("activation", paths), "full")
+                for mode in ("draft", "development", "sync", "baseline"):
+                    self.assertEqual(check.platform_suite(mode, paths), "none")
+        self.assertEqual(
+            check.platform_suite(
+                "release", {"lib/diffie_hellman.dart", native + "hook/build.dart"}
+            ),
+            "full",
+        )
+
+    def test_rebuild_browser_openssl_only_for_development_inputs(self):
+        native = PACKAGES[NATIVE]["path"]
+        for path in [
+            native + "lib/src/third_party/web_assets.g.dart",
+            native + "lib/assets/runtime.mjs",
+            native + "lib/assets/crypto.wasm",
+            native + "tool/build_web.dart",
+            "tool/ecdh_worker.dart",
+            "pubspec.yaml",
+            native + "pubspec.yaml",
+            ".github/scripts/verify-web.sh",
+        ]:
+            with self.subTest(path=path):
+                self.assertTrue(check.rebuild_web("development", {path}))
+                for mode in ("release", "sync", "draft", "baseline"):
+                    self.assertFalse(check.rebuild_web(mode, {path}))
+        self.assertFalse(
+            check.rebuild_web(
+                "development",
+                {
+                    "lib/src/groups/dh_group.dart",
+                    native + "hook/src/prebuilt.g.dart",
+                    "README.md",
+                },
+            )
+        )
+
     def test_api_report(self):
         self.assertEqual(check.api_level({"noChangesDetected": True}), 0)
         for breaking, expected in [(False, 2), (True, 3)]:
@@ -281,6 +343,30 @@ class HistoryTest(unittest.TestCase):
             "refactor(native)!: remove option", {PACKAGES[NATIVE]["path"] + "hook/build.dart": "1"}
         )
         self.assertEqual(plan(first, tip).state["packages"], {NATIVE: "0.2.0"})
+
+    def test_release_uses_frozen_sources_without_generated_version_bumps(self):
+        first = self.commit("prepare", plan(self.base, self.source).files)
+        source = self.commit("fix(keys): correct export", {"lib/keys.dart": "1"})
+        second = plan(first, source)
+        self.assertIn("pubspec.yaml", second.files)
+        head = self.commit("prepare", second.files)
+        self.ref("dev", source)
+        proposal = {
+            "base": {"sha": first, "ref": "master"},
+            "head": {"sha": head, "ref": second.branch, "repo": {"full_name": "example/repo"}},
+            "draft": False,
+            "title": second.title,
+        }
+        event = {
+            "action": "ready_for_review",
+            "pull_request": proposal,
+            "repository": proposal["head"]["repo"],
+        }
+        with patch.object(check, "api_check"):
+            self.assertEqual(
+                check.workflow_checks(event),
+                {"mode": "release", "suite": "desktop", "rebuild_web": "false"},
+            )
 
     def test_withdrawn_feature_refreshes_an_existing_draft(self):
         base = self.commit("prepare", plan(self.base, self.source).files)

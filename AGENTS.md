@@ -43,7 +43,33 @@ and `actionlint .github/workflows/*.yml`. The API check compares public
 fields in temporary copies, including those marked `@override`. In each
 package run `dart pub get`, `dart analyze --fatal-infos` and `dart test`.
 The required check also covers minimum Dart versions, browser builds,
-examples, documentation, reproducible workers and package previews.
+examples, documentation, worker integrity and package previews.
+
+### OpenSSL and platform coverage
+
+The Dart and OpenSSL releases have separate lifecycles. Reuse the pinned
+libcrypto release for ordinary Dart changes. Only **Native release candidates**
+builds the twelve native libraries. Start that workflow manually for a new
+binary revision. **Prepare native release** checks the reviewed candidate
+and requires approval before creating a draft. Neither workflow runs when a
+Dart version changes.
+
+Every native package check verifies the browser files and their source
+hashes. Changes to the generated manifest, browser assets, compiler inputs
+or dependency manifests also require a clean OpenSSL WebAssembly rebuild
+on the proposal to `dev`. The native candidate workflow repeats that build
+independently. Publishing the native Dart package verifies the immutable
+release, the browser files and all twelve downloads without recompiling OpenSSL.
+
+When a release becomes ready, compare the frozen `dev` source with the last
+release, excluding generated version bumps. The platform suite is mandatory
+when selected. **Release platforms** also runs manually, defaulting to full.
+
+| Changes | Extra checks before merge |
+| --- | --- |
+| Documentation or maintenance only | No platform jobs |
+| Portable Dart code, examples or tests | Linux and Windows on x64 and ARM64, macOS Intel, Edge and Safari |
+| Native package, platform integration, session code, dependencies or platform checks | All desktop targets including Apple Silicon, plus iOS simulators and Android emulators |
 
 ## Release
 
@@ -53,8 +79,8 @@ examples, documentation, reproducible workers and package previews.
    `python3 .github/release/prepare.py open` as the maintainer from an
    authenticated checkout after **Prepare release proposal** succeeds.
    This opens the prepared proposal or the requested metadata sync.
-2. **Ready for review** freezes the candidate and starts the desktop,
-   browser, mobile and binary release checks. Later work stays on `dev`.
+2. **Ready for review** freezes the candidate and starts the required
+   platform checks above. Later work stays on `dev`.
    A draft has only **Draft checks**. Only a tested ready revision gets
    **Required PR checks**. To revise it, convert back to draft, run
    **Prepare release proposal** on `master` and review again.

@@ -71,9 +71,6 @@ jobs:
       - name: Reproduce the finite-field worker
         if: steps.select.outputs.package == 'diffie_hellman'
         run: bash .github/scripts/dh-worker.sh --check
-      - name: Reproduce the worker and OpenSSL WebAssembly module
-        if: steps.select.outputs.package == 'diffie_hellman_native'
-        run: bash .github/scripts/verify-web.sh
       - name: Validate the exact archive
         shell: bash
         env:

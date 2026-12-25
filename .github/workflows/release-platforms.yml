@@ -2,7 +2,17 @@ name: Release platforms
 
 on:
   workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Platform coverage
+        type: choice
+        default: full
+        options: [full, desktop]
 
 permissions:
   contents: read
@@ -13,16 +23,17 @@ jobs:
       contents: read
       actions: read
       attestations: read
-    name: ${{ matrix.os }}${{ matrix.ios && ' and iOS' || '' }} client
+    name: ${{ matrix.os }}${{ matrix.suite == 'full' && startsWith(matrix.os, 'macos-') && ' and iOS' || '' }} client
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.ios && 65 || 20 }}
+    timeout-minutes: ${{ matrix.suite == 'full' && startsWith(matrix.os, 'macos-') && 65 || 20 }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-26, macos-26-intel, windows-2025, windows-11-arm]
-        include:
-          - {os: macos-26, ios: arm64}
-          - {os: macos-26-intel, ios: x86_64}
+        suite:
+          - ${{ inputs.suite }}
+        exclude:
+          - {os: macos-26, suite: desktop}
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,15 +49,18 @@ jobs:
         run: |
           export OPENSSL=openssl
           if [[ $RUNNER_OS == macOS ]]; then OPENSSL="$(brew --prefix openssl@3)/bin/openssl"; fi
-          dart pub get
-          dart test -r expanded
-          cd packages/diffie_hellman_native
-          dart pub get
-          dart test -r expanded
-          dart run example/persistence.dart
-          dart run example/session.dart
+          for package in . packages/diffie_hellman_native; do
+            (
+              cd "$package"
+              dart pub get
+              dart test -r expanded
+              for example in example/*.dart; do
+                dart run "$example"
+              done
+            )
+          done
       - name: Test JavaScript and WebAssembly in Safari or Edge
-        if: matrix.os == 'macos-26' || matrix.os == 'windows-2025'
+        if: matrix.os == 'windows-2025' || (runner.os == 'macOS' && (matrix.suite == 'desktop' || matrix.os == 'macos-26'))
         shell: bash
         run: ${{ runner.os == 'macOS' && 'python3' || 'python' }} .github/release/client/browser.py "${{ runner.os == 'macOS' && 'macos' || 'edge' }}"
       - name: Verify the immutable OpenSSL release and all default downloads
@@ -55,10 +69,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/native-release.sh --verify-pub
       - name: Test the iOS client on the same Mac
-        if: matrix.ios && !cancelled() && steps.checkout.outcome == 'success'
-        run: bash .github/release/client/mobile.sh ios "${{ matrix.ios }}"
+        if: matrix.suite == 'full' && runner.os == 'macOS' && !cancelled() && steps.checkout.outcome == 'success'
+        run: bash .github/release/client/mobile.sh ios "${{ matrix.os == 'macos-26' && 'arm64' || 'x86_64' }}"
 
   android:
+    if: inputs.suite == 'full'
     name: Android clients
     runs-on: ubuntu-24.04
     timeout-minutes: 90

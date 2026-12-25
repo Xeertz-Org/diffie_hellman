@@ -166,7 +166,7 @@ class PolicyTest(unittest.TestCase):
             ("lib/src/session/native_endpoint.dart", "full"),
             ("lib/src/third_party/openssl.g.dart", "full"),
             ("lib/src/native/openssl_provider.dart", "full"),
-            (native + "hook/src/prebuilt.g.dart", "full"),
+            (native + "lib/src/hook/prebuilt.g.dart", "full"),
             (native + "lib/assets/crypto.wasm", "full"),
             (native + "pubspec.yaml", "full"),
             (".github/release/client/mobile.sh", "full"),
@@ -488,9 +488,9 @@ class HistoryTest(GitTest):
             self.assertIn(f"releases/download/{tag(NATIVE, '0.1.0')}/{package.name}", text)
             self.assertIn(hashlib.sha256(package.read_bytes()).hexdigest(), text)
             self.assertIn(f"dart pub publish --from-archive={package.name}", text)
-            with self.assertRaises(ValueError):
-                release.should_publish(NATIVE, "0.1.1", None)
-            self.assertEqual(summary.read_text(), text)
+            # A first version refused by pub.dev is replaced by the next one.
+            self.assertFalse(release.should_publish(NATIVE, "0.1.1", package))
+            self.assertIn(tag(NATIVE, "0.1.1"), summary.read_text())
 
         with (
             patch.object(release, "pub_info", return_value={"versions": [{"version": "0.0.1"}]}),

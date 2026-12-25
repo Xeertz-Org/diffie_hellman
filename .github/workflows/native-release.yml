@@ -70,7 +70,7 @@ jobs:
         run: |
           dart pub get
           dir="$RUNNER_TEMP/candidate/assets"
-          cmp "$dir/../prebuilt.g.dart.txt" hook/src/prebuilt.g.dart
+          cmp "$dir/../prebuilt.g.dart.txt" lib/src/hook/prebuilt.g.dart
           cmp "$dir/../web_assets.g.dart.txt" lib/src/third_party/web_assets.g.dart
           tag=$(dart --packages=.dart_tool/package_config.json tool/prepare_release.dart --check "$dir")
           [[ "$tag" == "$TAG" ]]

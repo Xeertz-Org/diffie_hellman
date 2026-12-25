@@ -3,10 +3,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../hook/src/native_target.dart';
-import '../hook/src/openssl_source.dart';
-import '../hook/src/prebuilt.dart';
-import '../hook/src/prebuilt.g.dart';
+import 'package:diffie_hellman_native/src/hook/native_target.dart';
+import 'package:diffie_hellman_native/src/hook/openssl_source.dart';
+import 'package:diffie_hellman_native/src/hook/prebuilt.dart';
+import 'package:diffie_hellman_native/src/hook/prebuilt.g.dart';
 
 void main(List<String> args) {
   if (args.length != 1) {

@@ -1,3 +1,9 @@
+## 3.0.0
+
+### Breaking changes
+
+- keys: replace encrypted backups with app-stored private keys
+
 ## 2.2.0
 
 ### Added

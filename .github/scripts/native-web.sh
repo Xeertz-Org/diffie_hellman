@@ -2,7 +2,11 @@
 # Copyright (c) 2022, Gabriele Schincaglia. See LICENSE for the BSD 3-Clause license.
 set -euo pipefail
 
-# Independent source rebuild on the Linux x64 package verification runner.
+# Produce or independently reproduce the browser pair on a Linux x64 runner.
+[[ $# == 1 && ( $1 == --build || $1 == --check ) ]] || {
+  echo "Usage: $0 --build|--check" >&2
+  exit 64
+}
 [[ $(uname -sm) == 'Linux x86_64' ]]
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -24,6 +28,7 @@ EOF
 
 # Pin the worker dependency without constraining apps or changing the checkout.
 package=packages/diffie_hellman_native
+out="$PWD/$package/build/web"
 mkdir -p "$scratch/repo/$package"
 cp -R lib tool pubspec.yaml "$scratch/repo/"
 cp -R "$package"/{lib,hook,tool,pubspec.yaml,pubspec_overrides.yaml} "$scratch/repo/$package/"
@@ -32,4 +37,13 @@ printf 'dependency_overrides:\n  web: 1.1.2\n' > pubspec_overrides.yaml
 dart pub get
 cd "$package"
 dart pub get
-dart --packages=.dart_tool/package_config.json tool/build_web.dart --check
+tool=(dart --packages=.dart_tool/package_config.json tool/build_web.dart)
+if [[ $1 == --check ]]; then
+  "${tool[@]}" --check
+  exit 0
+fi
+"${tool[@]}"
+"${tool[@]}" --verify
+mkdir -p "$(dirname "$out")"
+mkdir "$out"
+cp lib/assets/{crypto.wasm,runtime.mjs} lib/src/third_party/web_assets.g.dart "$out/"

@@ -15,6 +15,7 @@ from plan import (
     POLICY,
     STATE,
     VERSION,
+    affected,
     ancestor,
     changed,
     exists,
@@ -25,6 +26,48 @@ from plan import (
     require,
     version,
 )
+
+
+def platform_suite(mode, paths):
+    """Keep mobile integration checks for changes that can affect the native client."""
+    if mode == "activation":
+        return "full"
+    if mode != "release":
+        return "none"
+    packages = affected(paths)
+    native = PACKAGES[NATIVE]["path"]
+    integration = (
+        "lib/src/native/",
+        "lib/src/session/",
+        "lib/src/engines/ecdh",
+        "lib/src/third_party/openssl",
+        "pubspec",
+        native + "pubspec",
+        native + "tool/",
+        ".github/release/client/",
+        ".github/release/check.py",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release-platforms.yml",
+        ".github/scripts/native-release.sh",
+    )
+    if NATIVE in packages or any(path.startswith(integration) for path in paths):
+        return "full"
+    examples_and_tests = ("test/", "example/", native + "test/", native + "example/")
+    if packages or any(path.startswith(examples_and_tests) for path in paths):
+        return "desktop"
+    return "none"
+
+
+def workflow_checks(event):
+    mode = validate(event)
+    pr = event["pull_request"]
+    # Compare the frozen dev tree, excluding generated version bumps.
+    source = json.loads(read(pr["head"]["sha"], STATE))["source"] if mode == "release" else "HEAD"
+    paths = changed(pr["base"]["sha"], source)
+    return {
+        "mode": mode,
+        "suite": platform_suite(mode, paths),
+    }
 
 
 def api_level(report):
@@ -45,6 +88,33 @@ def api_level(report):
     return max(walk(group) for group in report.values())
 
 
+def compare_snapshots(old, new, report):
+    tool = Path(__file__).resolve().with_name("api")
+    subprocess.run(["dart", "run", "include_overrides.dart", old, new], cwd=tool, check=True)
+    subprocess.run(
+        [
+            "dart",
+            "run",
+            "dart_apitool:main",
+            "diff",
+            "--old",
+            old,
+            "--new",
+            new,
+            "--version-check-mode",
+            "none",
+            "--report-format",
+            "json",
+            "--report-file-path",
+            report,
+            "--check-sdk-version",
+        ],
+        cwd=tool,
+        check=True,
+    )
+    return api_level(json.loads(report.read_text())["report"])
+
+
 def api_check(base, name, declared):
     path = PACKAGES[name]["path"]
     if not exists(base, path + "pubspec.yaml"):
@@ -62,30 +132,7 @@ def api_check(base, name, declared):
 
         old = snapshot(base, "old")
         new = snapshot("HEAD", "new")
-        report = Path(tmp) / "api.json"
-        subprocess.run(
-            [
-                "dart",
-                "pub",
-                "global",
-                "run",
-                "dart_apitool:main",
-                "diff",
-                "--old",
-                old,
-                "--new",
-                new,
-                "--version-check-mode",
-                "none",
-                "--report-format",
-                "json",
-                "--report-file-path",
-                report,
-                "--check-sdk-version",
-            ],
-            check=True,
-        )
-        level = api_level(json.loads(report.read_text())["report"])
+        level = compare_snapshots(old, new, Path(tmp) / "api.json")
         require(level <= declared, f"{name} requires {LEVELS[level]}, declared {LEVELS[declared]}")
 
 
@@ -191,7 +238,11 @@ def validate(event):
     for name in PACKAGES:
         require(version(base, name) == version("HEAD", name), "Release automation owns versions")
         path = PACKAGES[name]["path"]
-        require(path + "CHANGELOG.md" not in paths, "Release automation owns the changelogs")
+        # The first release notes are written by hand. Automation owns every later edit.
+        require(
+            path + "CHANGELOG.md" not in paths or not exists(master, STATE),
+            "Release automation owns the changelogs",
+        )
         if any(f.startswith(path + "lib/") or f == path + "pubspec.yaml" for f in paths):
             api_check(base, name, entries.get(name, (0, ""))[0])
     if bootstrap:
@@ -204,6 +255,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         verify(*sys.argv[1:])
     else:
-        mode = validate(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
+        checks = workflow_checks(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()))
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-            print("mode=" + mode, file=out)
+            for name, value in checks.items():
+                print(f"{name}={value}", file=out)
+                print(f"{name}={value}")

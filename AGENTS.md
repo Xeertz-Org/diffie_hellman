@@ -33,26 +33,88 @@ many incompatible signatures and additions. It cannot infer every behavior chang
 The highest impact per changed package wins. For versions before 1.0,
 compatible changes increment the patch and incompatible changes increment
 the minor. Leave package versions, changelogs and release state to automation.
+The handwritten notes can change only until the first automated release.
 OpenSSL binary releases have an independent version and verification process.
 
 ## Checks
 
-Run `python3 -m unittest discover -s .github/release -v` and
-`actionlint .github/workflows/*.yml` when changing automation. In each
+For automation changes, first run `dart pub get` in `.github/release/api`.
+From the repository root run `python3 -m unittest discover -s .github/release -v`
+and `actionlint .github/workflows/*.yml`. The API check compares public
+fields in temporary copies, including those marked `@override`. In each
 package run `dart pub get`, `dart analyze --fatal-infos` and `dart test`.
 The required check also covers minimum Dart versions, browser builds,
-examples, documentation, reproducible workers and package previews.
+examples, documentation, worker integrity and package previews.
+
+### OpenSSL binaries
+
+The twelve native libraries and the browser pair share one immutable
+`libcrypto-ecdh-<OpenSSL version>-r<revision>` release. Its version is
+independent of both Dart packages. A Dart proposal, merge or tag never
+builds OpenSSL. The portable finite-field worker belongs to the main
+Dart package and has no OpenSSL dependency.
+
+Run both binary workflows manually from protected `master` as the maintainer.
+Keep their controls on `master`. A binary update never needs the new files
+on `dev` or `master` first.
+
+1. Start `binary/<tag>` from `master`. Review the source archive, size,
+   digest, bindings, build inputs, licenses and notices. Set the build
+   revision in `tool/prepare_release.dart` inside the native package.
+   Push the source commit with the existing generated files still in place.
+2. Run **Native release candidates** with the full source commit ID.
+   The read-only build produces all twelve libraries, `crypto.wasm` and
+   `runtime.mjs`, tests the bundle and uploads `release-candidate-<source>`.
+   Record the run ID. Review the checksums in `assets/SHA256SUMS`.
+3. On that same branch, make a single child commit for the reviewed
+   outputs. Copy `prebuilt.g.dart.txt` to `hook/src/prebuilt.g.dart` and
+   `web_assets.g.dart.txt` to `lib/src/third_party/web_assets.g.dart`.
+   Copy both browser files from `assets/` to `lib/assets/`. These paths are
+   relative to the native package. Commit only the changed outputs.
+4. Push that commit. Run **Prepare native release** with the candidate run
+   ID and the full review commit ID. Check both commits and the file digests
+   in the summary. The workflow reproduces the browser pair independently
+   and verifies the exact candidate. Approval in `native-release` allows
+   creation of a draft targeting the review commit.
+5. From a clean checkout of that commit, run `dart pub get` in the native
+   package. From the repository root, run
+   `bash .github/scripts/native-release.sh --check <tag>`. Inspect the draft
+   before explicitly running the same command with `--publish`. Keep the
+   branch until `--verify <tag>` succeeds. Never reuse a published tag.
+6. Only then adopt the release through an ordinary `build(native)` proposal
+   to `dev`. Bring over the matching inputs, generated files and documentation.
+   Keep the package versions and changelogs under release automation.
+
+Package previews need the binary tag in the checkout. They compare the
+pins, OpenSSL source reference, exported symbols, browser files and dedicated
+worker code with that tag. Shared Dart edits can reuse the tested runtime.
+If a shared change must run inside the browser worker, release a new pair
+before adopting it. Browser tests always exercise the distributed files.
+Publication also checks the immutable GitHub release, its attestation,
+licenses, file digests and all twelve default downloads.
+
+### Platform coverage
+
+When a release becomes ready, compare the frozen `dev` source with the last
+release, excluding generated version bumps. The platform suite is mandatory
+when selected. **Release platforms** also runs manually, defaulting to full.
+
+| Changes | Extra checks before merge |
+| --- | --- |
+| Documentation or maintenance only | No platform jobs |
+| Portable Dart code, examples or tests | Linux and Windows on x64 and ARM64, macOS Intel, Edge and Safari |
+| Native package, platform integration, session code, dependencies or platform checks | All desktop targets including Apple Silicon, plus iOS simulators and Android emulators |
 
 ## Release
 
 1. Each update to `dev` refreshes an isolated draft based on the last
    `master` revision. Review the diff, changelogs and package versions.
-   With organization restrictions on automated proposals, run
+   If the release App is unavailable and Actions cannot open proposals, run
    `python3 .github/release/prepare.py open` as the maintainer from an
    authenticated checkout after **Prepare release proposal** succeeds.
    This opens the prepared proposal or the requested metadata sync.
-2. **Ready for review** freezes the candidate and starts the desktop,
-   browser, mobile and binary release checks. Later work stays on `dev`.
+2. **Ready for review** freezes the candidate and starts the required
+   platform checks above. Later work stays on `dev`.
    A draft has only **Draft checks**. Only a tested ready revision gets
    **Required PR checks**. To revise it, convert back to draft, run
    **Prepare release proposal** on `master` and review again.
@@ -60,7 +122,8 @@ examples, documentation, reproducible workers and package previews.
    history. This maintainer action authorizes publication. The release
    workflow verifies both parents and the merged tree, creates a protected
    tag per changed package, then dispatches the package workflow on that
-   tag. The main package goes first. A maintenance release creates no tags.
+   tag. When both packages change, the main version must appear on pub.dev
+   before the native tag is created. A maintenance release creates no tags.
 4. Review the version synchronization from `master` to `dev` and squash it.
    If dependencies conflict, use `sync/<first 12 characters of master>`
    based on `dev`. Bring over the exact state and changelogs and only the
@@ -89,9 +152,9 @@ Allow workflow dispatch for this repository on the corresponding tag pattern,
 `pub-diffie_hellman_native-v{{version}}` for the optional package.
 Require the `pub-dev` environment on pub.dev and restrict the corresponding
 GitHub environment to those tag families.
-For the first native version, wait until the main version is available on
-pub.dev. Download the native GitHub Release archive, verify its digest
-against the release asset and run
+For the first native version, the package workflow summary provides the
+verified archive link and its SHA-256 digest. Download the archive from
+the GitHub Release, check the digest and run
 `dart pub publish --from-archive=diffie_hellman_native.tar.gz` once with
 the maintainer account. Transfer the package to the verified `xeertz.com`
 publisher from its Admin tab. Enable automated publishing for subsequent

@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 12
     outputs:
       mode: ${{ steps.check.outputs.mode }}
+      suite: ${{ steps.check.outputs.suite }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,8 +34,13 @@ jobs:
         with:
           sdk: 3.14.5
           cache: false
+      - name: Check the isolated API comparison tools
+        working-directory: .github/release/api
+        run: |
+          dart pub get
+          dart analyze --fatal-infos
+          dart format --output=none --set-exit-if-changed include_overrides.dart
       - run: python3 -m unittest discover -s .github/release -v
-      - run: dart pub global activate dart_apitool 0.23.2
       - id: check
         run: python3 .github/release/check.py
       - name: Check stored keys and derivation against the previous release in both directions
@@ -137,6 +143,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ matrix.package == 'diffie_hellman_native' && '0' || '1' }}
       - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
         with:
           # Use the release compiler for formatting and byte-for-byte rebuilds.
@@ -148,15 +155,12 @@ jobs:
           dart pub get
           dart format --output=none --set-exit-if-changed bin example lib test tool
           bash .github/scripts/dh-worker.sh --check
-      - name: Check the elliptic-curve worker and OpenSSL module
+      - name: Check native package formatting
         if: matrix.package == 'diffie_hellman_native'
+        working-directory: packages/diffie_hellman_native
         run: |
-          (
-            cd packages/diffie_hellman_native
-            dart pub get
-            dart format --output=none --set-exit-if-changed bin example hook lib test tool
-          )
-          bash .github/scripts/verify-web.sh
+          dart pub get
+          dart format --output=none --set-exit-if-changed bin example hook lib test tool
       - name: Compare the package preview with the source files
         env:
           PACKAGE: ${{ matrix.package }}
@@ -164,12 +168,14 @@ jobs:
 
   platforms:
     needs: policy
-    if: needs.policy.outputs.mode == 'release' || needs.policy.outputs.mode == 'activation'
+    if: needs.policy.outputs.suite == 'full' || needs.policy.outputs.suite == 'desktop'
     permissions:
       contents: read
       actions: read
       attestations: read
     uses: ./.github/workflows/release-platforms.yml
+    with:
+      suite: ${{ needs.policy.outputs.suite }}
 
   required:
     name: ${{ needs.policy.outputs.mode == 'draft' && 'Draft checks' || 'Required PR checks' }}
@@ -183,17 +189,18 @@ jobs:
         env:
           POLICY: ${{ needs.policy.result }}
           MODE: ${{ needs.policy.outputs.mode }}
+          SUITE: ${{ needs.policy.outputs.suite }}
           PLATFORMS: ${{ needs.platforms.result }}
           TEST: ${{ needs.test.result }}
           BROWSER: ${{ needs.browser.result }}
           PACKAGE: ${{ needs.package.result }}
         run: |
-          printf 'Test %s, browser %s, package %s\n' "$TEST" "$BROWSER" "$PACKAGE"
-          [[ "$POLICY" == success ]]
-          case "$MODE" in
-            baseline) [[ "$TEST/$BROWSER/$PACKAGE" == skipped/skipped/skipped ]]; exit ;;
-            release|activation) [[ "$PLATFORMS" == success ]] ;;
-            draft|development|sync) [[ "$PLATFORMS" == skipped ]] ;;
+          printf 'Policy %s, mode %s, suite %s\n' "$POLICY" "$MODE" "$SUITE"
+          printf 'Test %s, browser %s, package %s, platforms %s\n' "$TEST" "$BROWSER" "$PACKAGE" "$PLATFORMS"
+          case "$MODE/$SUITE" in
+            baseline/none) expected=skipped/skipped/skipped/skipped ;;
+            activation/full|release/full|release/desktop) expected=success/success/success/success ;;
+            draft/none|development/none|sync/none|release/none) expected=success/success/success/skipped ;;
             *) exit 1 ;;
           esac
-          [[ "$TEST" == success && "$BROWSER" == success && "$PACKAGE" == success ]]
+          [[ "$POLICY" == success && "$TEST/$BROWSER/$PACKAGE/$PLATFORMS" == "$expected" ]]

@@ -77,10 +77,13 @@ can read and write public keys and encrypted private key envelopes everywhere.
 - **Keep one session per key pair** for as long as your protocol allows.
   In a `finally` block, call `await session.dispose()` for either session or
   `engine.dispose()` for `EcdhEngine`. `DhPkcs3Engine` needs no disposal.
-- **Plan for key storage.** Use `DhPkcs3Engine` if you need to export a
-  generated finite-field private key or access the raw shared secret.
-  Both elliptic-curve interfaces offer [encrypted backups][ecdh-backups]
-  when you explicitly enable private key export.
+- **Decide whether to save the key pair.** `DhSession` can open a saved pair
+  but cannot export its private key. To keep a finite-field pair, generate it
+  with `DhPkcs3Engine`, then [reopen it in a session](#save-a-pair-and-reopen-it).
+  For elliptic curves, set `exportable: true` on `EcdhEngine` or `EcdhSession`
+  to create [encrypted backups][ecdh-backups].
+- **Avoid the raw shared secret** unless your protocol requires it. Only
+  `DhPkcs3Engine` returns it.
 
 ### Checking availability
 
@@ -230,9 +233,41 @@ Future<Uint8List> agreeModular(
 ```
 
 Use `DhSession.fromParameter` to validate a trusted custom group in the
-worker. For persistence, manage the original pair separately and use
-`DhSession.fromKeyPair`. A generated session exposes no private exponent.
-Disposal releases references. Dart integers cannot be reliably erased.
+worker. Disposal releases references. Dart integers cannot be reliably erased.
+
+### Save a pair and reopen it
+
+A session never exports its private key, even when you supplied the pair.
+If you need the same pair later, generate it with the engine and save both
+keys before opening the session.
+
+```dart
+import 'package:diffie_hellman/diffie_hellman.dart';
+
+({String publicPem, String privatePem}) createPair(DhGroup group) {
+  final pair = DhPkcs3Engine.fromGroup(group).generateKeyPair();
+  return (
+    publicPem: pair.publicKey.toPem(),
+    privatePem: pair.privateKey.toPem(),
+  );
+}
+
+Future<DhSession> openPair(
+  String publicPem,
+  String privatePem, {
+  DhWebAssets? webAssets,
+}) => DhSession.fromKeyPair(
+  DhKeyPair(
+    publicKey: DhPublicKey.fromPem(publicPem),
+    privateKey: DhPrivateKey.fromPem(privatePem),
+  ),
+  webAssets: webAssets,
+);
+```
+
+**The private PEM is not encrypted.** Keep it in the platform's secure storage
+or encrypt it before writing it to disk. Finite-field keys have no built-in
+encrypted backup.
 
 ### Browser setup for finite fields
 

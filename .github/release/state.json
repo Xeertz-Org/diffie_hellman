@@ -1,8 +1,7 @@
 {
-  "base": "0a438ca7f5f0a4956eff4453b1243660429586f9",
-  "source": "14f1c387241d44bef5373cba5eb2a9731c1594dd",
+  "base": "cc103a3d0fff394a506a385f689851ef473956b4",
+  "source": "447134de93f99f10eac9edb2b9b6ce392483e377",
   "packages": {
-    "diffie_hellman": "2.2.0",
-    "diffie_hellman_native": "0.1.0"
+    "diffie_hellman_native": "0.1.1"
   }
 }

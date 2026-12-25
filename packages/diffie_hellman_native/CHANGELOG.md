@@ -1,3 +1,9 @@
+## 0.1.1
+
+### Changes
+
+- native: move build helpers so pub.dev accepts the package
+
 ## 0.1.0
 
 ### Breaking changes

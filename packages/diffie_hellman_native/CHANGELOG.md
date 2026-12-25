@@ -1,5 +1,9 @@
 ## 0.1.0
 
+### Breaking changes
+
+- native: remove `features`; use `enabled: false` to skip OpenSSL
+
 - Provide the optional OpenSSL 4.1.1 code asset for X25519 and X448 in
   `diffie_hellman` 2.2.0. Use the main package for all public APIs.
 - Verify and build the source archive on Android, iOS, Linux, macOS and Windows.

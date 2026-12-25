@@ -48,44 +48,40 @@ void main() {
 }
 ```
 
-### Choose native features
+### Disable native OpenSSL
 
-The application controls which families to build, even when another package
-depends on `diffie_hellman_native`. Configure the [Dart build hook](https://dart.dev/tools/hooks)
-in the top-level `pubspec.yaml`. For a Pub workspace, use the workspace root.
+Native builds include X25519, X448 and encrypted private key backups by
+default. To skip OpenSSL for the whole app, even when another package depends
+on `diffie_hellman_native`, configure the [Dart build hook](https://dart.dev/tools/hooks)
+in your app's `pubspec.yaml`. For a Pub workspace, use the workspace root.
 
 ```yaml
 hooks:
   user_defines:
     diffie_hellman_native:
-      features: [ecdh]
+      enabled: false
 ```
 
-| Setting | Result on native targets |
-|---|---|
-| Omit `features` | Enable `ecdh` by default |
-| `features: [ecdh]` | Build X25519 and X448 together, including encrypted private key backups |
-| `features: []` | Skip native OpenSSL, including the compiler lookup and any `openssl_archive` setting |
+With `enabled: false`, the hook skips downloads, compiler lookup and all
+other native build settings. The package still requires Dart 3.13 or later.
+Public key formats, finite-field operations and [browser files](#browser-setup)
+remain available.
 
-Use `[]` to disable native operations for **all** consumers in the app.
-Dart treats a blank or `null` value like an omitted setting. The package
-stays in the dependency graph with its Dart version requirement. Public key
-formats and finite-field operations remain available. The
-[browser files](#browser-setup) are controlled independently.
+To restore the default, omit `enabled` or set it to `true`. Use a boolean
+without quotes. Dart treats a blank or `null` value like an omitted setting.
+If you used a development version, replace `features: []` with
+`enabled: false` or remove `features: [ecdh]`. The hook rejects any
+non-null `features` value even when `enabled` is also present.
+
+After changing the setting, run `dart pub get` or `flutter pub get` and
+rebuild the application. On macOS, Flutter 3.50.4 can leave an empty
+framework directory after disabling the native library. To prevent a signing
+error, run `flutter clean` before `flutter pub get` when disabling OpenSSL.
 
 To offer optional curves, check `EcdhEngine.supports(curve)` for a native
 engine or `await EcdhSession.supports(curve, webAssets: files)` for a session.
 Omit `webAssets` on native platforms. A browser check can load the files.
 If the protocol requires a curve, open it directly and handle failure.
-
-The only supported family name is `ecdh`. Choose the individual curve in
-Dart. Unknown names, including individual curves, and malformed lists
-fail the native build. After changing the setting, run `dart pub get`
-or `flutter pub get` and rebuild the application.
-
-On macOS, Flutter 3.50.4 can leave an empty framework directory after
-disabling the native library. To prevent a signing error, run `flutter clean`
-in the app before `flutter pub get` when switching to `features: []`.
 
 ## Browser setup
 
@@ -108,7 +104,7 @@ choose these files explicitly. The native build hook does not bundle them.
 
 ### Dart web
 
-For a browser-only app set [`features: []`](#choose-native-features) before
+For a browser-only app set [`enabled: false`](#disable-native-openssl) before
 running `dart pub get`. This avoids preparing a native library for the
 computer running `dart run`.
 
@@ -117,7 +113,7 @@ dart pub get
 dart run diffie_hellman_native:web web/crypto
 ```
 
-In a mixed app, keep native features enabled. The standard command above
+In a mixed app, keep native OpenSSL enabled. The standard command above
 runs your app's build hooks for the host. To install just the browser files
 without a native download or compiler, run the same installer directly
 after `dart pub get` from the directory containing `.dart_tool/`.
@@ -216,8 +212,8 @@ Treat both as failures and fix the installation before continuing.
 
 ## Choose how to obtain OpenSSL
 
-For native builds, `features` selects the algorithms and `build_mode` selects
-how to bundle them. The app calls the same Dart methods in all three modes.
+Use `build_mode` to choose how to bundle OpenSSL for native builds.
+The app calls the same Dart methods in all three modes.
 The build hook prepares the library before the app runs. Native apps need
 neither a runtime download nor a system installation of OpenSSL.
 
@@ -249,7 +245,6 @@ workspace pubspec.
 hooks:
   user_defines:
     diffie_hellman_native:
-      features: [ecdh]
       build_mode: local
       local_path: vendor/native
 ```

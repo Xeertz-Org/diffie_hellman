@@ -14,6 +14,20 @@ final class BuildOptions {
   final Uri? path;
   final Uri? mirror;
 
+  static bool isEnabled(HookInputUserDefines defines) {
+    if (defines['features'] != null) {
+      throw ArgumentError(
+        '$_prefix.features is no longer supported. Replace features: [] '
+        'with enabled: false or remove features: [ecdh] to use the default.',
+      );
+    }
+    return switch (defines['enabled']) {
+      null => true,
+      bool enabled => enabled,
+      _ => throw ArgumentError('$_prefix.enabled must be true or false.'),
+    };
+  }
+
   factory BuildOptions.parse(
     HookInputUserDefines defines, {
     required bool acceptsPrebuilt,

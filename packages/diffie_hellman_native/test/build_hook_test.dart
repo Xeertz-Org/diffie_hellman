@@ -413,7 +413,7 @@ void main() {
       final target = NativeTarget.forConfig(code);
       expect(target?.filename, 'libcrypto-windows-${arch.name}.dll');
       expect(target?.acceptsPrebuilt(code), isTrue);
-      await _buildWithMissingArchive([windows], features: const []);
+      await _buildWithMissingArchive([windows], enabled: false);
       final directory = await _temporary();
       final dll = File.fromUri(directory.uri.resolve(target!.filename));
       await dll.writeAsBytes([1, 2, 3]);
@@ -460,20 +460,17 @@ void main() {
     );
   });
 
-  test('an explicit OpenSSL archive selects a source build', () async {
-    for (final features in [
-      null,
-      ['ecdh'],
-    ]) {
+  test('native builds use the archive by default and when enabled', () async {
+    for (final enabled in [null, true]) {
       await expectLater(
-        _buildWithMissingArchive([mac], features: features),
+        _buildWithMissingArchive([mac], enabled: enabled),
         throwsA(isA<FileSystemException>()),
       );
     }
   });
 
   test(
-    'empty features skip the archive and Android toolchain lookup',
+    'enabled: false skips the archive and Android toolchain lookup',
     () async {
       final android = CodeAssetExtension(
         targetArchitecture: Architecture.arm64,
@@ -482,7 +479,7 @@ void main() {
         android: AndroidCodeConfig(targetNdkApi: 26),
       );
       for (final target in [mac, android]) {
-        await _buildWithMissingArchive([target], features: const []);
+        await _buildWithMissingArchive([target], enabled: false);
       }
     },
   );
@@ -491,7 +488,7 @@ void main() {
     'disabled and unsupported targets skip all distribution settings',
     () async {
       const invalid = {'build_mode': 'unknown', 'local_path': 1};
-      await _build([mac], {...invalid, 'features': <String>[]});
+      await _build([mac], {...invalid, 'enabled': false});
       await _build([
         CodeAssetExtension(
           targetOS: OS.windows,
@@ -622,33 +619,57 @@ void main() {
     },
   );
 
-  test('invalid features fail before accessing the archive', () async {
-    for (final features in [
-      'ecdh',
-      [false],
-      ['x25519'],
-      ['ecdh', 'unknown'],
-    ]) {
+  test('enabled requires a boolean before accessing the archive', () async {
+    for (final value in ['false', 0, <String>[]]) {
       await expectLater(
-        _buildWithMissingArchive([mac], features: features),
+        _buildWithMissingArchive([mac], enabled: value),
         throwsA(
           isA<ArgumentError>().having(
             (error) => error.message,
             'message',
-            contains('hooks.user_defines.diffie_hellman_native.features'),
+            contains('hooks.user_defines.diffie_hellman_native.enabled'),
           ),
         ),
-        reason: 'features: $features',
+        reason: 'enabled: $value',
       );
     }
   });
+
+  test(
+    'old features settings give migration guidance even if disabled',
+    () async {
+      for (final settings in [
+        {'features': 'ecdh'},
+        {'features': <String>[]},
+        {
+          'features': ['ecdh'],
+        },
+        {'features': <String>[], 'enabled': false},
+      ]) {
+        await expectLater(
+          _build([mac], {...settings, 'openssl_archive': 'missing.tar.gz'}),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => error.message,
+              'message',
+              allOf(
+                contains('Replace features: [] with enabled: false'),
+                contains('remove features: [ecdh]'),
+              ),
+            ),
+          ),
+          reason: '$settings',
+        );
+      }
+    },
+  );
 }
 
 Future<void> _buildWithMissingArchive(
   List<CodeAssetExtension> extensions, {
-  Object? features,
+  Object? enabled,
 }) => _build(extensions, {
-  'features': ?features,
+  'enabled': ?enabled,
   'openssl_archive': 'missing.tar.gz',
 });
 

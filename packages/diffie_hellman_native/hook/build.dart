@@ -14,8 +14,7 @@ import 'src/windows.dart';
 
 Future<void> main(List<String> args) => build(args, (input, output) async {
   if (!input.config.buildCodeAssets) return;
-  final features = _features(input.userDefines['features']);
-  if (!features.contains(_Feature.ecdh)) return;
+  if (!BuildOptions.isEnabled(input.userDefines)) return;
 
   final code = input.config.code;
   final platform = NativeTarget.forConfig(code);
@@ -61,29 +60,6 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     trackDependencies: false,
   ).run(input: input, output: output);
 });
-
-enum _Feature { ecdh }
-
-Set<_Feature> _features(Object? value) {
-  // Adding a family must not enable it for existing applications.
-  if (value == null) return const {_Feature.ecdh};
-  const option = 'hooks.user_defines.diffie_hellman_native.features';
-  if (value is! List<Object?>) {
-    throw ArgumentError('$option must be a list of feature names.');
-  }
-  final supported = _Feature.values.asNameMap();
-  final selected = <_Feature>{};
-  for (final (index, name) in value.indexed) {
-    final feature = supported[name];
-    if (feature == null) {
-      throw ArgumentError(
-        '$option[$index] must be one of ${supported.keys.join(', ')}.',
-      );
-    }
-    selected.add(feature);
-  }
-  return selected;
-}
 
 // Keep the copy of libcrypto private to this library, including on hosts
 // that load a different OpenSSL version into the same process.

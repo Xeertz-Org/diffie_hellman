@@ -91,7 +91,6 @@ const _metadata = {
   'dh_param_size': 'sizeof(OSSL_PARAM)',
   'dh_extract_only': 'EVP_KDF_HKDF_MODE_EXTRACT_ONLY',
   'dh_expand_only': 'EVP_KDF_HKDF_MODE_EXPAND_ONLY',
-  'dh_hmac_sha256': 'NID_hmacWithSHA256',
   'dh_openssl_version': 'OPENSSL_VERSION_NUMBER',
 };
 
@@ -99,7 +98,6 @@ Future<void> _link(Directory scratch, File library) async {
   final metadata = StringBuffer('''
 #include <openssl/core.h>
 #include <openssl/kdf.h>
-#include <openssl/obj_mac.h>
 #include <openssl/opensslv.h>
 
 _Static_assert(sizeof(void *) == 4 && sizeof(size_t) == 4 && sizeof(int) == 4

@@ -119,22 +119,6 @@ external ffi.Pointer<evp_keymgmt_st> EVP_KEYMGMT_fetch(
 external void EVP_KEYMGMT_free(ffi.Pointer<evp_keymgmt_st> keymgmt);
 
 @meta.RecordUse()
-@ffi.Native<
-  ffi.Pointer<evp_pkey_st> Function(ffi.Pointer<pkcs8_priv_key_info_st>)
->(symbol: 'diffie_hellman_v1_EVP_PKCS82PKEY')
-external ffi.Pointer<evp_pkey_st> EVP_PKCS82PKEY(
-  ffi.Pointer<pkcs8_priv_key_info_st> p8,
-);
-
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Pointer<pkcs8_priv_key_info_st> Function(ffi.Pointer<evp_pkey_st>)
->(symbol: 'diffie_hellman_v1_EVP_PKEY2PKCS8')
-external ffi.Pointer<pkcs8_priv_key_info_st> EVP_PKEY2PKCS8(
-  ffi.Pointer<evp_pkey_st> pkey,
-);
-
-@meta.RecordUse()
 @ffi.Native<ffi.Void Function(ffi.Pointer<evp_pkey_ctx_st>)>(
   symbol: 'diffie_hellman_v1_EVP_PKEY_CTX_free',
 )
@@ -230,15 +214,6 @@ external int EVP_PKEY_get_raw_public_key(
 );
 
 @meta.RecordUse()
-@ffi.Native<ffi.Int Function(ffi.Pointer<evp_pkey_st>, ffi.Pointer<ffi.Char>)>(
-  symbol: 'diffie_hellman_v1_EVP_PKEY_is_a',
-)
-external int EVP_PKEY_is_a(
-  ffi.Pointer<evp_pkey_st> pkey,
-  ffi.Pointer<ffi.Char> name,
-);
-
-@meta.RecordUse()
 @ffi.Native<ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>)>(
   symbol: 'diffie_hellman_v1_EVP_PKEY_keygen_init',
 )
@@ -281,12 +256,6 @@ external ffi.Pointer<evp_pkey_st> EVP_PKEY_new_raw_public_key_ex(
 );
 
 @meta.RecordUse()
-@ffi.Native<ffi.Pointer<evp_cipher_st> Function()>(
-  symbol: 'diffie_hellman_v1_EVP_aes_256_cbc',
-)
-external ffi.Pointer<evp_cipher_st> EVP_aes_256_cbc();
-
-@meta.RecordUse()
 @ffi.Native<ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Size)>(
   symbol: 'diffie_hellman_v1_OPENSSL_cleanse',
   isLeaf: true,
@@ -324,82 +293,6 @@ external ossl_param_st OSSL_PARAM_construct_octet_string(
   symbol: 'diffie_hellman_v1_OpenSSL_version_num',
 )
 external int OpenSSL_version_num();
-
-@meta.RecordUse()
-@ffi.Native<ffi.Void Function(ffi.Pointer<pkcs8_priv_key_info_st>)>(
-  symbol: 'diffie_hellman_v1_PKCS8_PRIV_KEY_INFO_free',
-)
-external void PKCS8_PRIV_KEY_INFO_free(ffi.Pointer<pkcs8_priv_key_info_st> a);
-
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Pointer<pkcs8_priv_key_info_st> Function(
-    ffi.Pointer<X509_sig_st>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Int,
-  )
->(symbol: 'diffie_hellman_v1_PKCS8_decrypt')
-external ffi.Pointer<pkcs8_priv_key_info_st> PKCS8_decrypt(
-  ffi.Pointer<X509_sig_st> p8,
-  ffi.Pointer<ffi.Char> pass,
-  int passlen,
-);
-
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Pointer<X509_sig_st> Function(
-    ffi.Int,
-    ffi.Pointer<evp_cipher_st>,
-    ffi.Pointer<ffi.Char>,
-    ffi.Int,
-    ffi.Pointer<ffi.UnsignedChar>,
-    ffi.Int,
-    ffi.Int,
-    ffi.Pointer<pkcs8_priv_key_info_st>,
-  )
->(symbol: 'diffie_hellman_v1_PKCS8_encrypt')
-external ffi.Pointer<X509_sig_st> PKCS8_encrypt(
-  int pbe_nid,
-  ffi.Pointer<evp_cipher_st> cipher,
-  ffi.Pointer<ffi.Char> pass,
-  int passlen,
-  ffi.Pointer<ffi.UnsignedChar> salt,
-  int saltlen,
-  int iter,
-  ffi.Pointer<pkcs8_priv_key_info_st> p8,
-);
-
-@meta.RecordUse()
-@ffi.Native<ffi.Void Function(ffi.Pointer<X509_sig_st>)>(
-  symbol: 'diffie_hellman_v1_X509_SIG_free',
-)
-external void X509_SIG_free(ffi.Pointer<X509_sig_st> a);
-
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Pointer<X509_sig_st> Function(
-    ffi.Pointer<ffi.Pointer<X509_sig_st>>,
-    ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>>,
-    ffi.Long,
-  )
->(symbol: 'diffie_hellman_v1_d2i_X509_SIG')
-external ffi.Pointer<X509_sig_st> d2i_X509_SIG(
-  ffi.Pointer<ffi.Pointer<X509_sig_st>> a,
-  ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>> in$,
-  int len,
-);
-
-@meta.RecordUse()
-@ffi.Native<
-  ffi.Int Function(
-    ffi.Pointer<X509_sig_st>,
-    ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>>,
-  )
->(symbol: 'diffie_hellman_v1_i2d_X509_SIG')
-external int i2d_X509_SIG(
-  ffi.Pointer<X509_sig_st> a,
-  ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>> out,
-);
 
 const addresses = _SymbolAddresses();
 
@@ -475,18 +368,6 @@ class _SymbolAddresses {
   >
   get EVP_KEYMGMT_free => ffi.Native.addressOf(self.EVP_KEYMGMT_free);
   ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Pointer<evp_pkey_st> Function(ffi.Pointer<pkcs8_priv_key_info_st>)
-    >
-  >
-  get EVP_PKCS82PKEY => ffi.Native.addressOf(self.EVP_PKCS82PKEY);
-  ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Pointer<pkcs8_priv_key_info_st> Function(ffi.Pointer<evp_pkey_st>)
-    >
-  >
-  get EVP_PKEY2PKCS8 => ffi.Native.addressOf(self.EVP_PKEY2PKCS8);
-  ffi.Pointer<
     ffi.NativeFunction<ffi.Void Function(ffi.Pointer<evp_pkey_ctx_st>)>
   >
   get EVP_PKEY_CTX_free => ffi.Native.addressOf(self.EVP_PKEY_CTX_free);
@@ -556,12 +437,6 @@ class _SymbolAddresses {
   get EVP_PKEY_get_raw_public_key =>
       ffi.Native.addressOf(self.EVP_PKEY_get_raw_public_key);
   ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Int Function(ffi.Pointer<evp_pkey_st>, ffi.Pointer<ffi.Char>)
-    >
-  >
-  get EVP_PKEY_is_a => ffi.Native.addressOf(self.EVP_PKEY_is_a);
-  ffi.Pointer<
     ffi.NativeFunction<ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>)>
   >
   get EVP_PKEY_keygen_init => ffi.Native.addressOf(self.EVP_PKEY_keygen_init);
@@ -591,8 +466,6 @@ class _SymbolAddresses {
   >
   get EVP_PKEY_new_raw_public_key_ex =>
       ffi.Native.addressOf(self.EVP_PKEY_new_raw_public_key_ex);
-  ffi.Pointer<ffi.NativeFunction<ffi.Pointer<evp_cipher_st> Function()>>
-  get EVP_aes_256_cbc => ffi.Native.addressOf(self.EVP_aes_256_cbc);
   ffi.Pointer<
     ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Size)>
   >
@@ -620,64 +493,11 @@ class _SymbolAddresses {
       ffi.Native.addressOf(self.OSSL_PARAM_construct_octet_string);
   ffi.Pointer<ffi.NativeFunction<ffi.UnsignedLong Function()>>
   get OpenSSL_version_num => ffi.Native.addressOf(self.OpenSSL_version_num);
-  ffi.Pointer<
-    ffi.NativeFunction<ffi.Void Function(ffi.Pointer<pkcs8_priv_key_info_st>)>
-  >
-  get PKCS8_PRIV_KEY_INFO_free =>
-      ffi.Native.addressOf(self.PKCS8_PRIV_KEY_INFO_free);
-  ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Pointer<pkcs8_priv_key_info_st> Function(
-        ffi.Pointer<X509_sig_st>,
-        ffi.Pointer<ffi.Char>,
-        ffi.Int,
-      )
-    >
-  >
-  get PKCS8_decrypt => ffi.Native.addressOf(self.PKCS8_decrypt);
-  ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Pointer<X509_sig_st> Function(
-        ffi.Int,
-        ffi.Pointer<evp_cipher_st>,
-        ffi.Pointer<ffi.Char>,
-        ffi.Int,
-        ffi.Pointer<ffi.UnsignedChar>,
-        ffi.Int,
-        ffi.Int,
-        ffi.Pointer<pkcs8_priv_key_info_st>,
-      )
-    >
-  >
-  get PKCS8_encrypt => ffi.Native.addressOf(self.PKCS8_encrypt);
-  ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<X509_sig_st>)>>
-  get X509_SIG_free => ffi.Native.addressOf(self.X509_SIG_free);
-  ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Pointer<X509_sig_st> Function(
-        ffi.Pointer<ffi.Pointer<X509_sig_st>>,
-        ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>>,
-        ffi.Long,
-      )
-    >
-  >
-  get d2i_X509_SIG => ffi.Native.addressOf(self.d2i_X509_SIG);
-  ffi.Pointer<
-    ffi.NativeFunction<
-      ffi.Int Function(
-        ffi.Pointer<X509_sig_st>,
-        ffi.Pointer<ffi.Pointer<ffi.UnsignedChar>>,
-      )
-    >
-  >
-  get i2d_X509_SIG => ffi.Native.addressOf(self.i2d_X509_SIG);
 }
 
 const int EVP_KDF_HKDF_MODE_EXPAND_ONLY = 2;
 
 const int EVP_KDF_HKDF_MODE_EXTRACT_ONLY = 1;
-
-const int NID_hmacWithSHA256 = 799;
 
 const int OPENSSL_VERSION_MAJOR = 4;
 
@@ -692,10 +512,6 @@ const String OSSL_KDF_PARAM_KEY = 'key';
 const String OSSL_KDF_PARAM_MODE = 'mode';
 
 const String OSSL_KDF_PARAM_SALT = 'salt';
-
-final class X509_sig_st extends ffi.Opaque {}
-
-final class evp_cipher_st extends ffi.Opaque {}
 
 final class evp_kdf_ctx_st extends ffi.Opaque {}
 
@@ -739,5 +555,3 @@ final class ossl_param_st extends ffi.Struct {
     ..ref.data_size = data_size
     ..ref.return_size = return_size;
 }
-
-final class pkcs8_priv_key_info_st extends ffi.Opaque {}

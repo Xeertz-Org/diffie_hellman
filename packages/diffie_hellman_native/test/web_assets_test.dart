@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:test/test.dart';
@@ -79,20 +78,6 @@ void main() {
       expect(a.isDisposed, isTrue);
       expect(b.isDisposed, isTrue);
     }
-  });
-
-  test('a malformed exported backup invalidates the worker', () async {
-    final key = await EcdhSession.generate(
-      curve,
-      webAssets: faulty,
-      exportable: true,
-    );
-    addTearDown(key.dispose);
-    await expectLater(
-      key.exportEncryptedPrivateKey(password: Uint8List(32)),
-      throwsStateError,
-    );
-    expect(key.isDisposed, isTrue);
   });
 
   test('rejects untrusted worker and module URLs before loading', () async {

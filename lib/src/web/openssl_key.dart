@@ -2,13 +2,11 @@ import 'dart:js_interop';
 import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
-import 'package:diffie_hellman/src/keys/ecdh_encrypted_private_key.dart';
 import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
 import 'package:diffie_hellman/src/web/hkdf.dart';
 import 'package:diffie_hellman/src/web/openssl.dart';
 import 'package:diffie_hellman/src/web/openssl_memory.dart';
 import 'package:diffie_hellman/src/web/openssl_provider.dart';
-import 'package:diffie_hellman/src/web/pkcs8.dart';
 
 /// Sole owner of an EVP_PKEY in the worker's WebAssembly module.
 final class OpenSslKey {
@@ -57,36 +55,10 @@ final class OpenSslKey {
     });
   }
 
-  factory OpenSslKey.fromEncryptedPrivateKey(
-    EcdhEncryptedPrivateKey backup,
-    Uint8List password,
-    EcdhPublicKey expectedPublicKey,
-  ) {
-    final ssl = OpenSslProvider.require(expectedPublicKey.curve);
-    return WasmArena.using(ssl, (arena) {
-      final key = Pkcs8.decrypt(arena, backup, password);
-      return OpenSslKey._adopt(
-        arena,
-        expectedPublicKey.curve,
-        key,
-        expectedPublicKey: expectedPublicKey,
-      );
-    });
-  }
-
-  factory OpenSslKey._adopt(
-    WasmArena arena,
-    EcdhCurve curve,
-    int key, {
-    EcdhPublicKey? expectedPublicKey,
-  }) {
+  factory OpenSslKey._adopt(WasmArena arena, EcdhCurve curve, int key) {
     if (key == 0) arena.fail();
     final ssl = arena.ssl;
     try {
-      if (expectedPublicKey != null &&
-          ssl.isKeyType(key, arena.name(curve.algorithm)) != 1) {
-        Pkcs8.invalidKey(ssl);
-      }
       final length = curve.keyLength;
       final written = arena.word(length);
       final buffer = arena.allocate(length);
@@ -98,9 +70,6 @@ final class OpenSslKey {
         arena.view(buffer, length),
         curve: curve,
       );
-      if (expectedPublicKey != null && public != expectedPublicKey) {
-        Pkcs8.invalidKey(ssl);
-      }
       return OpenSslKey._(ssl, key, public);
     } catch (_) {
       ssl.freeKey(key);
@@ -109,14 +78,6 @@ final class OpenSslKey {
   }
 
   bool get isDisposed => _handle == 0;
-
-  EcdhEncryptedPrivateKey exportEncryptedPrivateKey(Uint8List password) {
-    if (isDisposed) throw StateError('The private key has been disposed');
-    return WasmArena.using(
-      _ssl,
-      (arena) => Pkcs8.encrypt(arena, _handle, password),
-    );
-  }
 
   void dispose() {
     if (isDisposed) return;

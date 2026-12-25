@@ -38,9 +38,6 @@ final class DhDispatcher extends SessionDispatcher<DhPkcs3Engine> {
     if (request.operation == Operation.generate) {
       return DhPkcs3Engine.fromParameter(parameter)..generateKeyPair();
     }
-    if (request.operation != Operation.importKey) {
-      throw UnsupportedError('Expected a modular key pair');
-    }
     return DhPkcs3Engine.fromKeyPair(
       DhKeyPair(
         privateKey: DhPrivateKey(

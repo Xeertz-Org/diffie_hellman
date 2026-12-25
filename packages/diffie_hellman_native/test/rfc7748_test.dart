@@ -62,6 +62,29 @@ void main() {
         }
       });
 
+      test('the curve selects the matching engine type', () {
+        final bytes = hex(vector.alice);
+        final (named, isNamed) = switch (curve) {
+          EcdhCurve.x25519 => (
+            X25519Engine.fromPrivateKeyBytes(bytes),
+            isA<X25519Engine>(),
+          ),
+          EcdhCurve.x448 => (
+            X448Engine.fromPrivateKeyBytes(bytes),
+            isA<X448Engine>(),
+          ),
+        };
+        addTearDown(named.dispose);
+        expect(named.publicKey.bytes, hex(vector.alicePublic));
+        for (final engine in [
+          EcdhEngine.fromPrivateKeyBytes(bytes, curve: curve),
+          EcdhEngine.generate(curve),
+        ]) {
+          addTearDown(engine.dispose);
+          expect(engine, isNamed);
+        }
+      });
+
       test('empty salt and info, and the first and last HKDF blocks', () {
         final alice = EcdhEngine.fromPrivateKeyBytes(
           hex(vector.alice),

@@ -224,11 +224,66 @@ class HistoryTest(GitTest):
         for pkg in PACKAGES.values():
             files[pkg["path"] + "pubspec.yaml"] = f"version: {pkg['initial']}\n"
             files[pkg["path"] + "CHANGELOG.md"] = f"## {pkg['initial']}\n\n- First\n"
-        self.source = self.commit("previous history", files)
+        self.source = self.commit("previous history (#5)", files)
         self.ref("dev", self.source)
-        override = patch.dict(POLICY["bootstrap"], source=self.source)
+        override = patch.dict(POLICY["bootstrap"], source=self.source, published=self.base)
         override.start()
         self.addCleanup(override.stop)
+
+    def test_draft_lists_package_and_repository_changes(self):
+        native = PACKAGES[NATIVE]["path"]
+        imported = git(
+            "commit-tree",
+            "HEAD^{tree}",
+            "-p",
+            self.base,
+            "-p",
+            self.source,
+            "-m",
+            "chore(release): align branches (#12)",
+        ).strip()
+        git("switch", "-qc", "imported", imported)
+        POLICY["bootstrap"]["source"] = imported
+        self.commit(
+            "docs(keys): explain both packages (#6)",
+            {"README.md": "main", native + "README.md": "native"},
+        )
+        self.commit(
+            "build(native)!: remove `features` (#7)",
+            {"README.md": "usage", native + "hook/build.dart": "native"},
+        )
+        source = self.commit("ci(checks): run tests (#8)", {".github/check": "check"})
+        self.ref("dev", source)
+        first = plan(self.base, source)
+        git("switch", "-qc", "candidate")
+        head = self.commit("prepare", first.files)
+        self.ref(first.branch, head)
+        draft = {"number": 21, "draft": True, "title": first.title, "body": "outdated"}
+        with (
+            patch.object(prepare, "proposal", return_value=draft),
+            patch.object(prepare, "api") as api,
+        ):
+            prepare.prepare()
+            api.assert_called_once()
+            self.assertEqual(api.call_args.args, ("pulls/21",))
+            draft["body"] = api.call_args.kwargs["body"]
+            changes = draft["body"].split("## Changes\n\n")[1].split("\n\n## Test plan")[0]
+            self.assertEqual(
+                changes,
+                f"### {MAIN} 2.2.0\n\n"
+                "- #5 — previous history\n"
+                "- #6 — docs(keys): explain both packages\n\n"
+                f"### {NATIVE} 0.1.0\n\n"
+                "- #5 — previous history\n"
+                "- #6 — docs(keys): explain both packages\n"
+                "- #7 — build(native)!: remove `features`\n\n"
+                "### Other changes\n\n"
+                "- #12 — chore(release): align branches\n"
+                "- #8 — ci(checks): run tests",
+            )
+            api.reset_mock()
+            prepare.prepare()
+            api.assert_not_called()
 
     def test_release_freeze_sync_and_next_cycle(self):
         first = plan(self.base, self.source)
@@ -250,7 +305,7 @@ class HistoryTest(GitTest):
         with patch.object(prepare, "open_pr") as request:
             prepare.prepare()
             self.assertEqual(request.call_args.args[:2], ("master", "dev"))
-        self.commit("chore(release): synchronize published versions", first.files)
+        self.commit("chore(release): synchronize published versions (#43)", first.files)
         source = self.commit(
             "fix(native): repair loader", {PACKAGES[NATIVE]["path"] + "hook/build.dart": "3"}
         )
@@ -263,6 +318,20 @@ class HistoryTest(GitTest):
         candidate = git(
             "commit-tree", "HEAD^{tree}", "-p", head, "-p", source, "-m", "prepare"
         ).strip()
+        self.ref(second.branch, candidate)
+        with (
+            patch.object(prepare, "proposal", return_value=None),
+            patch.object(prepare, "open_pr") as request,
+        ):
+            prepare.prepare(open_only=True)
+            recap = request.call_args.args[3]
+        main, rest = recap.split(f"### {NATIVE} 0.1.1")
+        native, other = rest.split("### Other changes")
+        self.assertIn("#42 — fix(keys): correct export", main)
+        self.assertIn(f"{source[:12]} — fix(native): repair loader", native)
+        self.assertNotIn("#5", recap)
+        self.assertNotIn("#43", main + native)
+        self.assertIn("#43", other)
         git("switch", "-q", "--detach", candidate)
         self.assertEqual(check.verify(head, candidate), second)
         merged = git(
@@ -294,10 +363,21 @@ class HistoryTest(GitTest):
         first = self.commit("prepare", plan(self.base, self.source).files)
         tip = self.commit("docs(keys): clarify usage", {"README.md": "docs"})
         self.assertEqual(plan(first, tip).state["packages"], {})
+        self.assertEqual(
+            prepare.change_summary(self.source, tip, {}, initial=False),
+            f"### Other changes\n\n- {tip[:12]} — docs(keys): clarify usage",
+        )
         tip = self.commit(
             "refactor(native)!: remove option", {PACKAGES[NATIVE]["path"] + "hook/build.dart": "1"}
         )
-        self.assertEqual(plan(first, tip).state["packages"], {NATIVE: "0.2.0"})
+        packages = plan(first, tip).state["packages"]
+        self.assertEqual(packages, {NATIVE: "0.2.0"})
+        recap = prepare.change_summary(self.source, tip, packages, initial=False)
+        self.assertIn(
+            f"### {NATIVE} 0.2.0\n\n- {tip[:12]} — refactor(native)!: remove option", recap
+        )
+        self.assertNotIn(f"### {MAIN} ", recap)
+        self.assertIn("docs(keys): clarify usage", recap)
 
     def test_release_uses_frozen_sources_without_generated_version_bumps(self):
         first = self.commit("prepare", plan(self.base, self.source).files)

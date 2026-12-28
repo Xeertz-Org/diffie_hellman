@@ -112,8 +112,11 @@ final class SessionClient {
     return switch (request.operation) {
       Operation.generate || Operation.importKey =>
         reply.handle > 0 &&
-            size == (request.curve?.keyLength ?? request.domain!.p.length) &&
+            size ==
+                (request.curve?.publicKeyLength ?? request.domain!.p.length) &&
             second == null,
+      Operation.sharedSecret =>
+        reply.handle == 0 && size == request.length && second == null,
       Operation.derive =>
         reply.handle == 0 &&
             size == request.length &&

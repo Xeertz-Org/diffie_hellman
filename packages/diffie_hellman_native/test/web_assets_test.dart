@@ -60,20 +60,22 @@ void main() {
     await expectLater(b.deriveKey(a.publicKey, salt: []), throwsStateError);
   });
 
-  test('truncated single or directional keys invalidate the worker', () async {
-    for (final directional in [false, true]) {
+  test('truncated secrets or derived keys invalidate the worker', () async {
+    for (final operation in ['raw', 'single', 'directional']) {
       final a = await open(faulty);
       addTearDown(a.dispose);
       final b = await open(faulty);
       addTearDown(b.dispose);
-      final derive = directional
-          ? a.deriveDirectionalKeys(
-              b.publicKey,
-              salt: [],
-              sendInfo: [1],
-              receiveInfo: [2],
-            )
-          : a.deriveKey(b.publicKey, salt: []);
+      final derive = switch (operation) {
+        'raw' => a.deriveSharedSecret(b.publicKey),
+        'single' => a.deriveKey(b.publicKey, salt: []),
+        _ => a.deriveDirectionalKeys(
+          b.publicKey,
+          salt: [],
+          sendInfo: [1],
+          receiveInfo: [2],
+        ),
+      };
       await expectLater(derive, throwsStateError);
       expect(a.isDisposed, isTrue);
       expect(b.isDisposed, isTrue);

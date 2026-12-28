@@ -20,6 +20,8 @@ abstract final class OpenSslKey {
   bool get isDisposed;
   void dispose();
 
+  Uint8List deriveSharedSecret(EcdhPublicKey peer);
+
   ({Uint8List first, Uint8List? second}) derive(
     EcdhPublicKey peer, {
     required Uint8List salt,

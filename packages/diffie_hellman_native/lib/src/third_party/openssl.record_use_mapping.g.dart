@@ -24,11 +24,16 @@ const recordUseMapping = {
   'EVP_PKEY_CTX_free': 'diffie_hellman_v1_EVP_PKEY_CTX_free',
   'EVP_PKEY_CTX_new_from_name': 'diffie_hellman_v1_EVP_PKEY_CTX_new_from_name',
   'EVP_PKEY_CTX_new_from_pkey': 'diffie_hellman_v1_EVP_PKEY_CTX_new_from_pkey',
+  'EVP_PKEY_CTX_set_params': 'diffie_hellman_v1_EVP_PKEY_CTX_set_params',
   'EVP_PKEY_derive': 'diffie_hellman_v1_EVP_PKEY_derive',
   'EVP_PKEY_derive_init': 'diffie_hellman_v1_EVP_PKEY_derive_init',
   'EVP_PKEY_derive_set_peer': 'diffie_hellman_v1_EVP_PKEY_derive_set_peer',
   'EVP_PKEY_free': 'diffie_hellman_v1_EVP_PKEY_free',
+  'EVP_PKEY_fromdata': 'diffie_hellman_v1_EVP_PKEY_fromdata',
+  'EVP_PKEY_fromdata_init': 'diffie_hellman_v1_EVP_PKEY_fromdata_init',
   'EVP_PKEY_generate': 'diffie_hellman_v1_EVP_PKEY_generate',
+  'EVP_PKEY_get_octet_string_param':
+      'diffie_hellman_v1_EVP_PKEY_get_octet_string_param',
   'EVP_PKEY_get_raw_public_key':
       'diffie_hellman_v1_EVP_PKEY_get_raw_public_key',
   'EVP_PKEY_keygen_init': 'diffie_hellman_v1_EVP_PKEY_keygen_init',
@@ -37,9 +42,12 @@ const recordUseMapping = {
   'EVP_PKEY_new_raw_public_key_ex':
       'diffie_hellman_v1_EVP_PKEY_new_raw_public_key_ex',
   'OPENSSL_cleanse': 'diffie_hellman_v1_OPENSSL_cleanse',
+  'OSSL_PARAM_construct_BN': 'diffie_hellman_v1_OSSL_PARAM_construct_BN',
   'OSSL_PARAM_construct_end': 'diffie_hellman_v1_OSSL_PARAM_construct_end',
   'OSSL_PARAM_construct_int': 'diffie_hellman_v1_OSSL_PARAM_construct_int',
   'OSSL_PARAM_construct_octet_string':
       'diffie_hellman_v1_OSSL_PARAM_construct_octet_string',
+  'OSSL_PARAM_construct_utf8_string':
+      'diffie_hellman_v1_OSSL_PARAM_construct_utf8_string',
   'OpenSSL_version_num': 'diffie_hellman_v1_OpenSSL_version_num',
 };

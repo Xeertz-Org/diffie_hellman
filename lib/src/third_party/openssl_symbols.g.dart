@@ -33,3 +33,11 @@ bool get hasRequiredSymbols =>
     addresses.OSSL_PARAM_construct_int != nullptr &&
     addresses.OSSL_PARAM_construct_octet_string != nullptr &&
     addresses.OpenSSL_version_num != nullptr;
+
+bool get hasEcSymbols =>
+    addresses.EVP_PKEY_CTX_set_params != nullptr &&
+    addresses.EVP_PKEY_fromdata != nullptr &&
+    addresses.EVP_PKEY_fromdata_init != nullptr &&
+    addresses.EVP_PKEY_get_octet_string_param != nullptr &&
+    addresses.OSSL_PARAM_construct_BN != nullptr &&
+    addresses.OSSL_PARAM_construct_utf8_string != nullptr;

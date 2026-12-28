@@ -4,8 +4,8 @@ library;
 import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:test/test.dart';
 
+import 'fixtures/ecdh_vectors.dart';
 import 'fixtures/native_host.dart';
-import 'fixtures/rfc7748.dart';
 
 void main() {
   if (!nativeHostSupported) return;
@@ -16,7 +16,8 @@ void main() {
 
   for (final vector in vectors) {
     final curve = vector.curve;
-    group('RFC 7748 ${curve.algorithm}', () {
+    final rfc = curve == EcdhCurve.p256 ? 8291 : 7748;
+    group('RFC $rfc ${curve.algorithm}', () {
       test('imports both private keys and derives each direction', () {
         final bytes = hex(vector.alice);
         final alice = EcdhEngine.fromPrivateKeyBytes(bytes, curve: curve);
@@ -31,6 +32,10 @@ void main() {
         addTearDown(bob.dispose);
         expect(alice.publicKey.bytes, hex(vector.alicePublic));
         expect(bob.publicKey.bytes, hex(vector.bobPublic));
+        final secret = alice.deriveSharedSecret(bob.publicKey);
+        expect(secret, hex(vector.secret));
+        secret.fillRange(0, secret.length, 0);
+        expect(bob.deriveSharedSecret(alice.publicKey), hex(vector.secret));
 
         final outgoing = alice.deriveDirectionalKeys(
           bob.publicKey,
@@ -72,6 +77,10 @@ void main() {
           EcdhCurve.x448 => (
             X448Engine.fromPrivateKeyBytes(bytes),
             isA<X448Engine>(),
+          ),
+          EcdhCurve.p256 => (
+            P256Engine.fromPrivateKeyBytes(bytes),
+            isA<P256Engine>(),
           ),
         };
         addTearDown(named.dispose);

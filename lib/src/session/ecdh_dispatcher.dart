@@ -36,6 +36,9 @@ final class EcdhDispatcher extends SessionDispatcher<EcdhEngine> {
   @override
   Reply derive(EcdhEngine key, Request request) {
     final peer = EcdhPublicKey.fromBytes(request.publicKey!, curve: key.curve);
+    if (request.operation == Operation.sharedSecret) {
+      return Reply(Status.ok, bytes: key.deriveSharedSecret(peer));
+    }
     final second = request.secondInfo;
     if (second == null) {
       final result = key.deriveKey(

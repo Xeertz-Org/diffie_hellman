@@ -160,11 +160,11 @@ window.addEventListener('unhandledrejection',()=>finished(JSON.stringify({failed
                     assert "Edg/" in result["ua"]
                 if target in ("macos",):
                     assert "Safari/" in result["ua"]
-                for k in ("result", "X25519", "X448", "modularWorker"):
+                for k in ("result", "X25519", "X448", "P-256", "modularWorker"):
                     assert result[k] == "ok"
                 for f in ("dh/dh.mjs", "crypto/runtime.mjs", "crypto/crypto.wasm"):
                     assert "/demo/" + f in requests
-                print("WEB_CHECK PASS", target, mode, "modular X25519 X448", flush=True)
+                print("WEB_CHECK PASS", target, mode, "modular X25519 X448 P-256", flush=True)
             finally:
                 if child and child.poll() is None:
                     child.terminate()

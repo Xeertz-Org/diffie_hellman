@@ -1,5 +1,5 @@
 name: diffie_hellman_native
-description: Optional OpenSSL for X25519 and X448 in diffie_hellman. Native libcrypto on Android, iOS, Linux, macOS and Windows, and WebAssembly for browsers.
+description: OpenSSL for X25519, X448 and P-256 in diffie_hellman. Native libcrypto for Android, iOS, Linux, macOS and Windows, plus WebAssembly for browsers.
 version: 0.2.0
 repository: https://github.com/Xeertz-Org/diffie_hellman/tree/master/packages/diffie_hellman_native
 topics:
@@ -29,7 +29,7 @@ dependencies:
 
 dev_dependencies:
   coverage: ^1.16.2
-  diffie_hellman: ^3.0.0
+  diffie_hellman: ^4.0.0
   ffigen: ^23.0.0
   # Older test compilers look for a snapshot removed from the Dart SDK.
   frontend_server_client: ^4.0.0

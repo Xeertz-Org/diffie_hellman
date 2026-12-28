@@ -6,7 +6,7 @@ part of 'key_agreement_session.dart';
 /// in browsers. Concurrent sessions share a worker, never a private key.
 /// Add `diffie_hellman_native` to the application. In browsers, supply
 /// [EcdhWebAssets] from the same package on a secure, same-origin page.
-/// Browsers require this asynchronous interface for X25519 and X448.
+/// Browsers require this asynchronous interface for all curves.
 /// For direct, synchronous calls on native platforms use [EcdhEngine].
 ///
 /// A session never exports its private key. To reopen the same pair later,
@@ -47,19 +47,20 @@ final class EcdhSession
     EcdhWebAssets? webAssets,
   }) => _open(Request(Operation.generate, curve: curve), webAssets);
 
-  /// Imports raw RFC 7748 private bytes. Erase the caller's copy after use.
+  /// Imports raw RFC 7748 private bytes or a 32-byte big-endian P-256
+  /// scalar in the range 1 to n − 1. Erase the caller's copy after use.
   static Future<EcdhSession> fromPrivateKeyBytes(
     List<int> bytes, {
     required EcdhCurve curve,
     EcdhWebAssets? webAssets,
   }) async {
-    if (bytes.length != curve.keyLength) {
+    if (bytes.length != curve.privateKeyLength) {
       throw ArgumentError(
-        'Expected ${curve.keyLength} private key bytes',
+        'Expected ${curve.privateKeyLength} private key bytes',
         'bytes',
       );
     }
-    final copy = Uint8List(curve.keyLength);
+    final copy = Uint8List(curve.privateKeyLength);
     try {
       copyBytes(bytes, copy, 'bytes');
     } catch (_) {
@@ -85,6 +86,25 @@ final class EcdhSession
 
   /// The curve agreed by the protocol.
   EcdhCurve get curve => publicKey.curve;
+
+  /// Returns the same raw bytes as [EcdhEngine.deriveSharedSecret].
+  ///
+  /// Only use for protocols that specify their own key derivation. Prefer
+  /// [deriveKey] so the raw secret never leaves OpenSSL. Authenticate the
+  /// peer first and erase the result after use. Throws [ArgumentError] for
+  /// an invalid peer or a different curve, and [StateError] after disposal.
+  Future<Uint8List> deriveSharedSecret(EcdhPublicKey otherPublicKey) async {
+    if (isDisposed) throw StateError('The private key has been disposed');
+    final reply = await _owner.client.request(
+      Request(
+        Operation.sharedSecret,
+        handle: _owner.handle,
+        publicKey: _peerBytes(otherPublicKey),
+        length: curve.sharedSecretLength,
+      ),
+    );
+    return reply.bytes!;
+  }
 
   @override
   int get _maxInfoLength => curve.maxInfoLength;

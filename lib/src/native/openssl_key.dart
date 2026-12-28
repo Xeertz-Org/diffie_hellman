@@ -6,6 +6,7 @@ import 'package:diffie_hellman/src/keys/ecdh_public_key.dart';
 import 'package:diffie_hellman/src/native/hkdf.dart';
 import 'package:diffie_hellman/src/native/openssl_memory.dart';
 import 'package:diffie_hellman/src/native/openssl_provider.dart';
+import 'package:diffie_hellman/src/native/p256.dart';
 import 'package:diffie_hellman/src/third_party/openssl.g.dart' as ssl;
 import 'package:diffie_hellman/src/utils/bytes.dart';
 import 'package:ffi/ffi.dart';
@@ -39,6 +40,9 @@ final class OpenSslKey implements Finalizable {
       );
       final key = arena<_Key>();
       if (ssl.EVP_PKEY_keygen_init(context) != 1 ||
+          (curve == EcdhCurve.p256 &&
+              ssl.EVP_PKEY_CTX_set_params(context, p256Parameters(arena)) !=
+                  1) ||
           ssl.EVP_PKEY_generate(context, key) != 1) {
         ssl.EVP_PKEY_free(key.value);
         failOpenSsl();
@@ -49,20 +53,22 @@ final class OpenSslKey implements Finalizable {
 
   factory OpenSslKey.fromBytes(EcdhCurve curve, List<int> bytes) {
     OpenSslProvider.require(curve);
-    final length = curve.keyLength;
+    final length = curve.privateKeyLength;
     if (bytes.length != length) {
       throw ArgumentError('Expected $length private key bytes', 'bytes');
     }
     return using((arena) {
       final buffer = arena.secret(length);
       copyBytes(bytes, buffer.cast<Uint8>().asTypedList(length), 'bytes');
-      final key = ssl.EVP_PKEY_new_raw_private_key_ex(
-        nullptr,
-        opensslNames.algorithm(curve),
-        nullptr,
-        buffer,
-        length,
-      );
+      final key = curve == EcdhCurve.p256
+          ? importP256(arena, buffer, private: true)
+          : ssl.EVP_PKEY_new_raw_private_key_ex(
+              nullptr,
+              opensslNames.algorithm(curve),
+              nullptr,
+              buffer,
+              length,
+            );
       return OpenSslKey._adopt(arena, curve, key);
     });
   }
@@ -70,11 +76,19 @@ final class OpenSslKey implements Finalizable {
   factory OpenSslKey._adopt(Arena arena, EcdhCurve curve, _Key key) {
     if (key == nullptr) failOpenSsl();
     try {
-      final length = curve.keyLength;
+      final length = curve.publicKeyLength;
       final written = arena<Size>()..value = length;
       final buffer = arena<Uint8>(length);
-      if (ssl.EVP_PKEY_get_raw_public_key(key, buffer.cast(), written) != 1 ||
-          written.value != length) {
+      final result = curve == EcdhCurve.p256
+          ? ssl.EVP_PKEY_get_octet_string_param(
+              key,
+              opensslNames.publicKey,
+              buffer.cast(),
+              length,
+              written,
+            )
+          : ssl.EVP_PKEY_get_raw_public_key(key, buffer.cast(), written);
+      if (result != 1 || written.value != length) {
         failOpenSsl();
       }
       final public = EcdhPublicKey.fromBytes(
@@ -97,6 +111,13 @@ final class OpenSslKey implements Finalizable {
     _handle = nullptr;
   }
 
+  Uint8List deriveSharedSecret(EcdhPublicKey peer) => using((arena) {
+    final shared = _agree(arena, peer);
+    return Uint8List.fromList(
+      shared.cast<Uint8>().asTypedList(peer.curve.sharedSecretLength),
+    );
+  });
+
   DerivedKeys derive(
     EcdhPublicKey peer, {
     required Uint8List salt,
@@ -108,6 +129,7 @@ final class OpenSslKey implements Finalizable {
     final hkdf = HkdfSha256(arena, publicKey, peer);
     return hkdf.derive(
       shared,
+      sharedLength: peer.curve.sharedSecretLength,
       salt: salt,
       info: info,
       secondInfo: secondInfo,
@@ -125,27 +147,35 @@ final class OpenSslKey implements Finalizable {
     );
     if (ssl.EVP_PKEY_derive_init(context) != 1) failOpenSsl();
 
-    final length = peer.curve.keyLength;
+    final length = peer.curve.sharedSecretLength;
+    final buffer = arena.bytes(peer.bytes);
     final other = arena.own(
-      ssl.EVP_PKEY_new_raw_public_key_ex(
-        nullptr,
-        opensslNames.algorithm(peer.curve),
-        nullptr,
-        arena.bytes(peer.bytes),
-        length,
-      ),
+      peer.curve == EcdhCurve.p256
+          ? importP256(arena, buffer, private: false)
+          : ssl.EVP_PKEY_new_raw_public_key_ex(
+              nullptr,
+              opensslNames.algorithm(peer.curve),
+              nullptr,
+              buffer,
+              peer.bytes.length,
+            ),
       ssl.EVP_PKEY_free,
     );
     final written = arena<Size>()..value = length;
     final shared = arena.secret(length);
-    final zeros = arena<Uint8>(length);
     if (ssl.EVP_PKEY_derive_set_peer(context, other) != 1 ||
         ssl.EVP_PKEY_derive(context, shared, written) != 1 ||
         written.value != length ||
-        ssl.CRYPTO_memcmp(shared.cast(), zeros.cast(), length) == 0) {
+        // RFC 7748's all-zero check does not apply to a P-256 x-coordinate.
+        (peer.curve != EcdhCurve.p256 && _isZero(arena, shared, length))) {
       ssl.ERR_clear_error();
       throw ArgumentError('Invalid peer public key', 'otherPublicKey');
     }
     return shared;
+  }
+
+  bool _isZero(Arena arena, Pointer<UnsignedChar> shared, int length) {
+    final zeros = arena<Uint8>(length);
+    return ssl.CRYPTO_memcmp(shared.cast(), zeros.cast(), length) == 0;
   }
 }

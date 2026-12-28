@@ -109,6 +109,12 @@ when selected. **Release platforms** also runs manually, defaulting to full.
 
 1. Each update to `dev` refreshes an isolated draft based on the last
    `master` revision. Review the diff, changelogs and package versions.
+   To explain a change beyond its title, supply package sections in
+   `.github/release/notes/<full dev commit ID>.json` before freezing.
+   If `dev` changes the note generator, the maintainer can run
+   `python3 .github/release/prepare.py refresh-notes` from the root of a clean
+   `dev` checkout after **Prepare release proposal** succeeds. Review the
+   generated changelog-only update and wait for fresh draft checks.
    If the release App is unavailable and Actions cannot open proposals, run
    `python3 .github/release/prepare.py open` as the maintainer from an
    authenticated checkout after **Prepare release proposal** succeeds.

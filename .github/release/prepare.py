@@ -1,4 +1,8 @@
-"""Prepare and refresh an isolated draft. Never merge a PR or rewrite a ref."""
+"""Prepare and refresh an isolated draft. Never merge a PR or rewrite a ref.
+
+If dev changes the note generator, run `prepare.py refresh-notes` as the
+maintainer from clean dev after master's workflow has updated the draft.
+"""
 
 import json
 import os
@@ -112,8 +116,13 @@ def change_summary(start, source, packages, *, initial):
     return "\n\n".join(sections)
 
 
-def prepare(*, open_only=False):
+def prepare(*, open_only=False, refresh_notes=False):
     base, source = tip("master"), tip("dev")
+    if refresh_notes:
+        require(
+            exists(base, STATE) and read(base, STATE) == read(source, STATE),
+            "Sync versions first",
+        )
     if not exists(base, ".github/release/policy.json"):
         print("Waiting for the release infrastructure on master.")
         return
@@ -165,24 +174,47 @@ def prepare(*, open_only=False):
             frozen["base"] == base and ancestor(frozen["source"], source),
             "Refusing to rewind the candidate",
         )
-    if not old or frozen != release.state:
+    files = release.files
+    tree_base, parents = source, [old or base, source]
+    message = "chore(release): prepare the next package versions"
+    if refresh_notes:
+        # The workflow uses master's generator until the new one is released.
+        require(
+            old and pr and pr["head"]["sha"] == old
+            and frozen == release.state
+            and ancestor(base, old)
+            and ancestor(source, old)
+            and changed(source, old) == set(files),
+            "Expected the current generated draft",
+        )
+        files = {key: value for key, value in files.items() if read(old, key) != value}
+        require(
+            files.keys() <= {p["path"] + "CHANGELOG.md" for p in PACKAGES.values()},
+            "Only generated notes may change",
+        )
+        if not files:
+            return
+        tree_base, parents = old, [old]
+        message = "chore(release): refresh generated notes"
+    if refresh_notes or not old or frozen != release.state:
         require(not open_only, "Refresh the draft workflow before opening it")
         tree = api(
             "git/trees",
-            base_tree=git("rev-parse", source + "^{tree}").strip(),
+            base_tree=git("rev-parse", tree_base + "^{tree}").strip(),
             tree=[
                 {"path": key, "type": "blob", "mode": "100644", "content": value}
-                for key, value in release.files.items()
+                for key, value in files.items()
             ],
         )
-        parents = [old or base, source]
         commit = api(
             "git/commits",
             tree=tree["sha"],
             parents=parents,
-            message="chore(release): prepare the next package versions",
+            message=message,
         )
         require(api("git/ref/heads/master")["object"]["sha"] == base, "master advanced")
+        if refresh_notes:
+            require(api("git/ref/heads/dev")["object"]["sha"] == source, "dev advanced")
         if old:
             # Re-read after creating objects. Only fast-forward a still-draft PR.
             latest = proposal(branch, "master")
@@ -194,6 +226,8 @@ def prepare(*, open_only=False):
             api("git/refs/heads/" + branch, method="PATCH", sha=commit["sha"], force=False)
         else:
             api("git/refs", ref="refs/heads/" + branch, sha=commit["sha"])
+    if refresh_notes:
+        return
     if pr:
         if pr["title"] != release.title or pr["body"] != body:
             api("pulls/" + str(pr["number"]), method="PATCH", title=release.title, body=body)
@@ -202,7 +236,8 @@ def prepare(*, open_only=False):
 
 
 if __name__ == "__main__":
-    local = sys.argv[1:] == ["open"]
+    refresh = sys.argv[1:] == ["refresh-notes"]
+    local = sys.argv[1:] == ["open"] or refresh
     if local:
         os.environ["GITHUB_REPOSITORY"] = subprocess.check_output(
             ["gh", "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], text=True
@@ -213,9 +248,14 @@ if __name__ == "__main__":
             "Open proposals as the maintainer",
         )
         git("fetch", "--no-tags", "origin")
+        if refresh:
+            require(
+                git("rev-parse", "HEAD").strip() == tip("dev") and not git("status", "--porcelain"),
+                "Refresh from a clean checkout of the reviewed dev commit",
+            )
     else:
         require(
             os.environ["GITHUB_REF"] in ("refs/heads/master", "refs/heads/dev"),
             "Unexpected workflow ref",
         )
-    prepare(open_only=local)
+    prepare(open_only=local and not refresh, refresh_notes=refresh)

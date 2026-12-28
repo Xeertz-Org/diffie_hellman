@@ -590,8 +590,9 @@ library in an existing Flutter macOS build, run `flutter clean` before
 
 - For elliptic curves, update `diffie_hellman` to `^4.0.0` and
   `diffie_hellman_native` to `^0.3.0` together. P-256 requires the new
-  OpenSSL build (`libcrypto-ecdh-4.1.1-r3`). The previous native binaries
-  support only X25519 and X448. Existing keys do not need conversion.
+  OpenSSL build (`libcrypto-ecdh-4.1.1-r3`). If you use `local_path` or a
+  private mirror, update the binaries even for X25519 and X448. The default
+  download selects r3 automatically. Existing keys do not need conversion.
 - For browser sessions, install the workers you use into new directories
   and deploy them with the updated app. The message protocol changed for
   **all** sessions, including X25519, X448 and finite fields. Mixing versions

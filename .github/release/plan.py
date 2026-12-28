@@ -136,13 +136,44 @@ def version(ref, name):
     return matches[0]
 
 
+SUMMARY_SECTIONS = {3: "Breaking changes", 2: "Added", 1: "Changes"}
+SECTIONS = (*SUMMARY_SECTIONS.values(), "Deprecated", "Migration")
+
+
 def notes(items):
     lines = []
-    for level, label in [(3, "Breaking changes"), (2, "Added"), (1, "Changes")]:
-        summaries = [text for impact, text in items if impact == level]
+    for label in SECTIONS:
+        summaries = [text for _, sections in items for text in sections.get(label, [])]
         if summaries:
             lines += [f"### {label}", ""] + [f"- {text}" for text in summaries] + [""]
     return "\n".join(lines)
+
+
+def change_notes(source, sha, entries):
+    """Use reviewed details from the frozen source, never to infer version impact."""
+    path = f".github/release/notes/{sha}.json"
+    details = json.loads(read(source, path)) if exists(source, path) else {}
+    require(
+        isinstance(details, dict) and details.keys() <= entries.keys(),
+        f"Invalid packages: {path}",
+    )
+    for name, (level, summary) in entries.items():
+        label = SUMMARY_SECTIONS[level]
+        sections = details.get(name, {label: [summary]})
+        require(
+            isinstance(sections, dict)
+            and label in sections
+            and sections.keys() <= set(SECTIONS)
+            and all(
+                isinstance(lines, list)
+                and lines
+                and all(isinstance(s, str) and s and s == s.strip() and s.isprintable()
+                        for s in lines)
+                for lines in sections.values()
+            ),
+            f"Invalid release notes for {name}: {path}",
+        )
+        yield name, (level, sections)
 
 
 def tag(name, value):
@@ -180,7 +211,8 @@ def plan(base, source):
         if STATE in paths:
             require(read(sha, STATE) == read(base, STATE), "Unexpected release metadata on dev")
             continue
-        for name, entry in impacts(title, paths, retained=True).items():
+        entries = impacts(title, paths, retained=True)
+        for name, entry in change_notes(source, sha, entries):
             items[name].append(entry)
 
     packages, files = {}, {}

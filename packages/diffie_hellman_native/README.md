@@ -32,7 +32,9 @@ dependencies:
 ```
 
 **Upgrading from 0.2.0?** Update both packages together. P-256 requires
-the `libcrypto-ecdh-4.1.1-r3` build. For browsers, install the matching
+the `libcrypto-ecdh-4.1.1-r3` build. If you use `local_path` or a private
+mirror, replace the binaries with r3 even for X25519 and X448. The default
+download selects r3 automatically. For browsers, install the matching
 [browser files](#browser-setup) in a new directory and deploy them with
 the app. Older workers are incompatible even for X25519 and X448.
 

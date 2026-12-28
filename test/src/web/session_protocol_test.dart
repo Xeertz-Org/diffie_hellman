@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 void main() {
   test('web messages can carry read-only public keys in both directions', () {
     for (final curve in EcdhCurve.values) {
-      final raw = Uint8List(curve.keyLength)..first = 7;
+      final raw = Uint8List(curve.publicKeyLength)..first = 4;
       final key = EcdhPublicKey.fromBytes(raw, curve: curve);
       final request = WebRequest.encode(
         1,

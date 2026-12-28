@@ -3,57 +3,57 @@
 import 'native_target.dart';
 import 'verified_file.dart';
 
-const releaseTag = 'libcrypto-ecdh-4.1.1-r2';
+const releaseTag = 'libcrypto-ecdh-4.1.1-r3';
 const prebuiltSourceDigest =
     'cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62';
 
 const prebuiltFiles = <NativeTarget, VerifiedFile>{
   NativeTarget.androidArm: VerifiedFile(
-    1925060,
-    '704154d752bcef27940a6294a4bdbb644b343f11ecd301ed80a19300fca1c373',
+    1934676,
+    '90e8231dda7e8e47a2b582536a7fce8724bbf55fabdf3813e169cf2c050ebcfa',
   ),
   NativeTarget.androidArm64: VerifiedFile(
-    2601944,
-    '917eedc8161becedaf3b21a534f1a5944d33b08c113109e5db3b6d120a0c0052',
+    2620904,
+    'a21f3548f34274b5c8af716ceef06d77c3b5357699bfa3277a89900c9cad9580',
   ),
   NativeTarget.androidX64: VerifiedFile(
-    3453760,
-    'f202fd8b4264de90280cb24de26496f4c77b9aa931fe14b0429876d0ffb23cf5',
+    3470720,
+    'bbbed232b839f4af732a86f13a92f2d7cea60c4bd25f88f5878d0c19a573d064',
   ),
   NativeTarget.iosArm64: VerifiedFile(
-    2057672,
-    '408883c1e60a944772eab0769cde32a3ae2a60b34b7e461e35ea97f59d462907',
+    2074792,
+    '3367ee17a7531a1294675133088d15615e9bf62dc76e5fc303c725807cb0669d',
   ),
   NativeTarget.iosSimulatorArm64: VerifiedFile(
-    2090416,
-    '6c9eb1545e3e7e22783949914790e735db48e47a3bf439f01da81cbb7888af92',
+    2107664,
+    'f10e77a981904f3096d49beea0bf0825b97ebc383d318f4209e35d0dade031ca',
   ),
   NativeTarget.iosSimulatorX64: VerifiedFile(
-    2992728,
-    '4cb2210106d58666ffc1ac88a3013c89a3e0b233947222951cd9c55c9944c0a4',
+    3026224,
+    'b7c453d00c7bc1dde14e12bc192470f1c33c473c9c6e0b0fd1b9a4b248bb76b1',
   ),
   NativeTarget.linuxArm64: VerifiedFile(
-    2562880,
-    '9504ab6645828a19e1624fdc0cbdd08e49a5e8d5af90ec29fbbe65bd4ab510f3',
+    2579264,
+    '8d96efc9845fd5c48ea62ba4415e665ab47fa80f9f4d1bb9294974662983d5b1',
   ),
   NativeTarget.linuxX64: VerifiedFile(
-    3488688,
-    '4aba6e215176f9e08ac190e609c533b6996166bec6692d26aed35158e86309e5',
+    3505072,
+    'af1a16b62109c0aff97584c87d6483b3089dbe5049da358f307eb82c01056770',
   ),
   NativeTarget.macosArm64: VerifiedFile(
-    2090496,
-    '7fc4f262e31e66211de40b95bcd809cadd48978dd5fa1b7691216f38cd82427c',
+    2107728,
+    '0eaabbad3523ac253d3af7a1e644b2f51256440ffaa487035b8ac8cca19c7e1c',
   ),
   NativeTarget.macosX64: VerifiedFile(
-    3009280,
-    '47b0c24547b97ec4cb3c86f6ed1e7ab1a45e54680dc1dd8f84095f563738a888',
+    3042784,
+    '143aaa836c4c3956bef19a4684b507b0e96df408308ac05ecfca7249491a2d1f',
   ),
   NativeTarget.windowsArm64: VerifiedFile(
-    2410496,
-    '092d3aca9007febd634e075bbc25e48decfa14f1a4cb0bc6a5023e218af93ceb',
+    2423808,
+    '713416c2773caa447eb50e018186b0015c9038c2d7951d877669ec98e8983022',
   ),
   NativeTarget.windowsX64: VerifiedFile(
-    3338240,
-    '6afa144dca7b078c508ce8545d097ef257202e20f54a3b6f3a445bba694c1efd',
+    3348992,
+    'dac7389067983e27fc871e9f1c1ad795c5789b99bbeac13025ff32f1af829b32',
   ),
 };

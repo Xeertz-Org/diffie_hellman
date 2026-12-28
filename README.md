@@ -19,7 +19,7 @@ Linux, macOS, Windows and the web.
 
 > **Elliptic-curve Diffie-Hellman (ECDH)**
 >
-> Use **[X25519 and X448](#x25519-and-x448)** with the optional
+> Use **[X25519, X448 or P-256](#elliptic-curves)** with the optional
 > `diffie_hellman_native` package. Choose `EcdhSession` on any platform
 > or `EcdhEngine` for synchronous native calls. Finite-field applications
 > can continue using pure Dart.
@@ -29,7 +29,7 @@ finite-field keys in text files (PEM). See how to [keep valid key pairs](#upgrad
 and [work with 1.x peers](#running-1x-and-200-together).
 
 [Installation](#installation) · [Engine or session?](#choosing-an-engine-or-a-session) ·
-[Finite fields](#finite-field-diffie-hellman) · [Elliptic curves](#x25519-and-x448) ·
+[Finite fields](#finite-field-diffie-hellman) · [Elliptic curves](#elliptic-curves) ·
 [Saving keys](#single-use-or-long-lived-keys) · [Limitations](#known-limitations) ·
 [Key formats](#key-formats)
 
@@ -41,22 +41,23 @@ in pure Dart. It has no native build hook and needs no OpenSSL installation.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^3.0.0
+  diffie_hellman: ^4.0.0
 ```
 
 **Elliptic curves** · Dart 3.13 or later in the 3.x series. Add the optional
-package to enable both X25519 and X448. It supplies OpenSSL as a
+package to enable elliptic-curve agreement. It supplies OpenSSL as a
 [verified native library](#native-build-options) or as
 [WebAssembly for browsers][ecdh-web].
 
 ```yaml
 dependencies:
-  diffie_hellman: ^3.0.0
-  diffie_hellman_native: ^0.2.0
+  diffie_hellman: ^4.0.0
+  diffie_hellman_native: ^0.3.0
 ```
 
 After updating `pubspec.yaml`, run `dart pub get` or `flutter pub get`.
 Both setups use a single import from the main package, `diffie_hellman.dart`.
+If you already use these packages, see [upgrading from 3.0.0](#upgrading-from-300).
 
 ## Choosing an engine or a session
 
@@ -69,8 +70,8 @@ Both interfaces derive identical keys for the same inputs.
 | --- | --- | --- |
 | `DhPkcs3Engine` | Finite fields | No extra files |
 | `DhSession` | Finite fields | Requires [`dh.mjs`](#browser-setup-for-finite-fields) |
-| `EcdhEngine` | X25519, X448 | Unavailable |
-| `EcdhSession` | X25519, X448 | Requires [`runtime.mjs` and `crypto.wasm`][ecdh-web] |
+| `EcdhEngine` | X25519, X448, P-256 | Unavailable |
+| `EcdhSession` | X25519, X448, P-256 | Requires [`runtime.mjs` and `crypto.wasm`][ecdh-web] |
 
 All four interfaces work on supported native platforms. **In a browser,
 only elliptic-curve agreement requires a session.** The main package alone
@@ -78,7 +79,7 @@ can read and write public keys everywhere.
 
 ### Which one to use
 
-| Where your code runs | Finite fields | X25519 and X448 |
+| Where your code runs | Finite fields | Elliptic curves |
 | --- | --- | --- |
 | Browser | `DhSession` | `EcdhSession` |
 | Flutter app on mobile or desktop | `DhSession` | `EcdhSession` |
@@ -101,8 +102,8 @@ can read and write public keys everywhere.
   `engine.dispose()` for `EcdhEngine`. `DhPkcs3Engine` needs no disposal.
 - **Decide whether to save the key pair** before you create it. A session
   never exports its private key. See [single-use or long-lived keys](#single-use-or-long-lived-keys).
-- **Avoid the raw shared secret** unless your protocol requires it. Only
-  `DhPkcs3Engine` returns it.
+- **Avoid the raw shared secret** unless your protocol requires it.
+  Prefer `deriveKey` or `deriveDirectionalKeys` for application keys.
 
 ### Single-use or long-lived keys
 
@@ -115,7 +116,7 @@ can read and write public keys everywhere.
 
 To reuse a pair, follow the same three steps for either family.
 
-| Step | Finite fields | X25519 and X448 |
+| Step | Finite fields | Elliptic curves |
 | --- | --- | --- |
 | Create | `DhPkcs3Engine.fromGroup(group).generateKeyPair()` | `curve.generatePrivateKeyBytes()` |
 | Save in protected storage | `toPem()` of both keys | The private bytes and `toPem()` of the public key |
@@ -379,24 +380,24 @@ For a source rebuild in the repository, run
 `bash .github/scripts/dh-worker.sh --check` with Dart 3.14.5. This compiler
 pin applies only to rebuilding the distributed file.
 
-## X25519 and X448
+## Elliptic curves
 
 Each peer uses a private number and a fixed point on the curve to compute
-its public key. Choose the [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748)
-algorithm your protocol specifies. The curve determines the raw public key
-length. Both curves derive a 32-byte application key by default.
+its public key. Choose the curve your protocol specifies. All three curves
+derive a 32-byte application key by default. Raw lengths differ:
 
-| Algorithm | Dart value | Raw public key |
-| --- | --- | ---: |
-| X25519 | `EcdhCurve.x25519` | 32 bytes |
-| X448 | `EcdhCurve.x448` | 56 bytes |
+| Algorithm | Dart value | Private key | Public key | Shared secret |
+| --- | --- | ---: | ---: | ---: |
+| X25519 | `EcdhCurve.x25519` | 32 bytes | 32 bytes | 32 bytes |
+| X448 | `EcdhCurve.x448` | 56 bytes | 56 bytes | 56 bytes |
+| P-256 | `EcdhCurve.p256` | 32 bytes | 65 bytes | 32 bytes |
 
-Both curves work with either interface on [supported native targets][ecdh-targets].
+All curves work with either interface on [supported native targets][ecdh-targets].
 In browsers, use `EcdhSession`. The package never switches to another curve
 when the requested one is unavailable.
 
-Try the [X25519 engine example][ecdh-engine] or the
-[X448 session example][ecdh-session].
+Try the [X25519 engine][ecdh-engine], [X448 session][ecdh-session] or
+[saved P-256 identity][ecdh-persistence] example.
 
 ### Asynchronous sessions
 
@@ -483,10 +484,11 @@ Future<EcdhSession> openKey(
 }
 ```
 
-**The private bytes are not encrypted.** Keep them in protected storage. Any
-bytes of the right length are a valid private key, so the comparison above is
-the only sign of damaged data. If a saved key is missing or does not match,
-never replace it automatically. Your peers would see a different identity.
+**The private bytes are not encrypted.** Keep them in protected storage.
+Damaged bytes can still be a valid private key, so always compare the
+reopened public key with the saved one. If a saved key is missing, invalid
+or does not match, never replace it automatically. Your peers would see a
+different identity.
 See the [runnable example][ecdh-persistence].
 
 ### Synchronous native engines
@@ -519,31 +521,46 @@ Uint8List agree(
 }
 ```
 
-Create `local` with `EcdhEngine.generate(curve)`, where `curve` is
-`EcdhCurve.x25519` or `EcdhCurve.x448`. For a fixed curve, use
-`X25519Engine.generate()` or `X448Engine.generate()`. Exchange
-`local.publicKey.bytes` and authenticate both the peer's public key and
+Create `local` with `EcdhEngine.generate(curve)`. For a fixed curve, use
+`X25519Engine.generate()`, `X448Engine.generate()` or `P256Engine.generate()`.
+Exchange `local.publicKey.bytes` and authenticate both the peer's public key and
 the session parameters. Always call `local.dispose()` in a `finally` block.
 Keep the engine in one isolate. Public keys remain usable after disposal.
 
 ### Curve key formats
 
-- In addition to raw bytes, public keys support
-  [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410) binary DER
-  (`toDer`, `fromDer`) and text PEM (`toPem`, `fromPem`).
+- X25519 and X448 use [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748)
+  raw bytes. P-256 (secp256r1) uses a big-endian private scalar from 1 to
+  the group order minus one. Its public key is an uncompressed point:
+  `04 || X || Y`, with two 32-byte big-endian coordinates.
+- Public keys support binary DER (`toDer`, `fromDer`) and text PEM
+  (`toPem`, `fromPem`). These use [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410)
+  for X25519 and X448, and [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480)
+  with a named curve for P-256. Parsing checks the encoding. OpenSSL checks
+  the peer point during agreement.
 - The [directional key example](#separate-keys-for-sending-and-receiving)
   also applies to ECDH. Its public key is always present. For interoperability,
   the HKDF context is both raw public keys in ascending byte order followed by
-  the label. The label limit is 960 bytes for X25519 and 912 for X448.
-- Generated private keys and raw shared secrets stay in OpenSSL memory
-  on native platforms or in WebAssembly memory in a browser. To import a
+  the label. The label limit is 960 bytes for X25519, 912 for X448 and
+  894 for P-256.
+- Generated private keys stay in OpenSSL. To import a
   key you already own, pass the bytes and curve to `fromPrivateKeyBytes`.
   Protect and erase the caller's copy separately.
+
+### Protocols with their own key derivation
+
+Only if a protocol specifies how to process the raw secret, use
+`engine.deriveSharedSecret(peer)` or `await session.deriveSharedSecret(peer)`.
+For example, [Web Push](https://www.rfc-editor.org/rfc/rfc8291#section-3.4)
+uses the 32-byte P-256 result as `ecdh_secret`, **not** as an encryption key.
+You still need to implement the protocol's key derivation and message format.
+Authenticate the peer and erase the returned bytes after use. With `deriveKey`
+and `deriveDirectionalKeys` the raw secret never leaves OpenSSL.
 
 ### Native build options
 
 The build downloads and verifies one
-[OpenSSL library](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r2)
+[OpenSSL library](https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r3)
 per compatible native target. The app needs no runtime download.
 To change how the build obtains OpenSSL, set [`build_mode`][ecdh-build]
 in the native package's build hook settings. Use `local` with `local_path`
@@ -553,7 +570,7 @@ for offline builds, `source` to compile OpenSSL or `fetch` with
 For command-line apps, use `dart build cli` and ship the entire bundle.
 Flutter packages the library with the app.
 
-Native builds enable both curves by default. To skip native OpenSSL in a
+Native builds enable elliptic curves by default. To skip native OpenSSL in a
 browser-only app or when a dependency brings it in unused, add this to the
 app's `pubspec.yaml` (the workspace root for a Pub workspace) and rebuild.
 
@@ -568,6 +585,21 @@ This disables native OpenSSL for the whole app. Browser assets are selected
 separately. The package still requires Dart 3.13 or later. When disabling the
 library in an existing Flutter macOS build, run `flutter clean` before
 `flutter pub get` to remove the old framework.
+
+## Upgrading from 3.0.0
+
+- For elliptic curves, update `diffie_hellman` to `^4.0.0` and
+  `diffie_hellman_native` to `^0.3.0` together. P-256 requires the new
+  OpenSSL build (`libcrypto-ecdh-4.1.1-r3`). The previous native binaries
+  support only X25519 and X448. Existing keys do not need conversion.
+- For browser sessions, install the workers you use into new directories
+  and deploy them with the updated app. The message protocol changed for
+  **all** sessions, including X25519, X448 and finite fields. Mixing versions
+  causes `UnsupportedError`. See [finite fields](#browser-setup-for-finite-fields)
+  and [elliptic curves][ecdh-web].
+- Handle `EcdhCurve.p256` and `P256Engine` in exhaustive switches.
+  Replace `keyLength` with `privateKeyLength`, `publicKeyLength` or
+  `sharedSecretLength` as appropriate.
 
 ## Upgrading from 2.2.0
 
@@ -657,6 +689,8 @@ Keep the group, authentication, integer representation, secret encoding and
 key derivation unchanged. Coordinate any protocol changes separately.
 
 ## Shared secrets
+
+For elliptic curves, see [protocols with their own key derivation](#protocols-with-their-own-key-derivation).
 
 The finite-field engine `DhPkcs3Engine` offers these methods.
 

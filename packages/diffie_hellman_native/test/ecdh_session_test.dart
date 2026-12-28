@@ -7,9 +7,9 @@ import 'dart:typed_data';
 import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:test/test.dart';
 
+import 'fixtures/ecdh_vectors.dart';
 import 'fixtures/native_host.dart'
     if (dart.library.js_interop) 'fixtures/browser_host.dart';
-import 'fixtures/rfc7748.dart';
 
 const _web = bool.fromEnvironment('dart.library.js_interop');
 
@@ -122,6 +122,11 @@ void main() {
         expect(alice.publicKey.bytes, hex(vector.alicePublic));
         expect(bob.publicKey, peer);
         expect(EcdhEngine.supports(curve), !_web);
+        expect(await alice.deriveSharedSecret(peer), hex(vector.secret));
+        expect(
+          await bob.deriveSharedSecret(alice.publicKey),
+          hex(vector.secret),
+        );
 
         final salt = hex('000102030405060708090a0b0c');
         final request = hex('f0f1f2f3f4f5f6f7f8f9');
@@ -156,6 +161,7 @@ void main() {
       test('closes after pending work and rejects new operations', () async {
         final alice = await open(hex(vector.alice));
         final expected = hex(vector.empty);
+        final raw = alice.deriveSharedSecret(peer);
         final pending = Future.wait([
           for (final length in [1, 32, 8160])
             alice.deriveKey(peer, salt: [], length: length),
@@ -163,6 +169,8 @@ void main() {
         expect(alice.isDisposed, isFalse);
         final closing = alice.dispose();
         expect(alice.isDisposed, isTrue);
+        await expectLater(alice.deriveSharedSecret(peer), throwsStateError);
+        expect(await raw, hex(vector.secret));
         await expectLater(alice.deriveKey(peer, salt: []), throwsStateError);
         final [one, whole, longest] = await pending;
         expect(one, [expected.first]);
@@ -204,19 +212,26 @@ void main() {
           ),
         );
         await expectLater(
-          open(Uint8List(curve.keyLength - 1)),
+          open(Uint8List(curve.privateKeyLength - 1)),
           throwsArgumentError,
         );
         final alice = await open(hex(vector.alice));
-        final other = vectors.singleWhere((v) => v.curve != curve);
+        final other = vectors.firstWhere((v) => v.curve != curve);
         final wrongCurve = EcdhPublicKey.fromBytes(
           hex(other.bobPublic),
           curve: other.curve,
         );
         final zero = EcdhPublicKey.fromBytes(
-          Uint8List(curve.keyLength),
+          Uint8List(curve.publicKeyLength)
+            ..first = curve == EcdhCurve.p256 ? 4 : 0,
           curve: curve,
         );
+        for (final invalid in [wrongCurve, zero]) {
+          await expectLater(
+            alice.deriveSharedSecret(invalid),
+            throwsArgumentError,
+          );
+        }
         for (final (key, length) in [
           (zero, 32),
           (wrongCurve, 32),
@@ -239,7 +254,7 @@ void main() {
             throwsRangeError,
           );
         }
-        final maximum = curve == EcdhCurve.x25519 ? 960 : 912;
+        final maximum = curve.maxInfoLength;
         final label = Uint8List(maximum);
         expect(
           await alice.deriveKey(peer, salt: [], info: label),
@@ -264,6 +279,44 @@ void main() {
         }
         expect(await alice.deriveKey(peer, salt: []), hex(vector.empty));
       });
+
+      if (curve == EcdhCurve.p256) {
+        test('preserves a valid point’s zero x-coordinate', () async {
+          // OpenSSL pkey -pubcheck: uncompressed representation of 02 || 0^32.
+          final point = EcdhPublicKey.fromBytes([
+            4,
+            ...Uint8List(32),
+            ...hex(
+              '66485c780e2f83d72433bd5d84a06bb6541c2af31dae871728bf856a174f93f4',
+            ),
+          ], curve: curve);
+          final one = await open(Uint8List(32)..last = 1);
+          expect(await one.deriveSharedSecret(point), Uint8List(32));
+        });
+
+        test('accepts 1 and n−1 but rejects zero and scalars ≥ n', () async {
+          final order = hex(
+            'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551',
+          );
+          for (final invalid in [
+            Uint8List(32),
+            order,
+            Uint8List.fromList(order)..last += 1,
+            Uint8List.fromList(List.filled(32, 255)),
+          ]) {
+            await expectLater(open(invalid), throwsArgumentError);
+          }
+          final one = await open(Uint8List(32)..last = 1);
+          final maximum = await open(Uint8List.fromList(order)..last -= 1);
+          for (final key in [one, maximum]) {
+            expect(
+              await key.deriveSharedSecret(peer),
+              peer.bytes.sublist(1, 33),
+            );
+          }
+          expect(one.publicKey, isNot(maximum.publicKey));
+        });
+      }
 
       test('a stored private key reopens the same identity', () async {
         final stored = curve.generatePrivateKeyBytes();

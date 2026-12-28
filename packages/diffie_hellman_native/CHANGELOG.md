@@ -1,3 +1,9 @@
+## 0.3.0
+
+### Breaking changes
+
+- ecdh: support P-256 key agreement
+
 ## 0.2.0
 
 ### Breaking changes

@@ -2,8 +2,7 @@ import 'dart:typed_data';
 
 import 'package:diffie_hellman/src/session/protocol.dart';
 
-/// Keeps each engine in its owning isolate or worker. Only public values
-/// and derived keys may cross the reply boundary.
+/// Keeps each private key in its owning isolate or worker.
 abstract base class SessionDispatcher<E extends Object> {
   final _keys = <int, E>{};
   int _next = 1;
@@ -31,7 +30,8 @@ abstract base class SessionDispatcher<E extends Object> {
     try {
       respond(id, reply);
     } finally {
-      if (request.operation == Operation.derive) {
+      if (request.operation == Operation.derive ||
+          request.operation == Operation.sharedSecret) {
         reply.bytes?.fillRange(0, reply.bytes!.length, 0);
         reply.second?.fillRange(0, reply.second!.length, 0);
       }
@@ -52,6 +52,7 @@ abstract base class SessionDispatcher<E extends Object> {
         if (engine != null) dispose(engine);
         return const Reply(Status.ok);
       case Operation.derive:
+      case Operation.sharedSecret:
         final engine = _keys[handle];
         if (engine == null) return const Reply(Status.failed);
         return derive(engine, request);

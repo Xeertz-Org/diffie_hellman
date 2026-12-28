@@ -10,9 +10,9 @@
 /// On every platform, [DhPkcs3Engine] runs on the caller and [DhSession]
 /// runs in the background. In browsers only the session needs [DhWebAssets].
 ///
-/// For X25519 or X448, add `diffie_hellman_native` to the application.
+/// For X25519, X448 or P-256, add `diffie_hellman_native` to the application.
 /// Use [EcdhEngine.generate] for synchronous native calls or [EcdhSession]
-/// for background work. In browsers, X25519 and X448 agreement requires
+/// for background work. In browsers, elliptic-curve agreement requires
 /// [EcdhSession] with [EcdhWebAssets]. Use [DhSession.supports] or
 /// [EcdhSession.supports] to check an optional choice before opening.
 /// Dispose of each session or elliptic engine in a `finally` block.
@@ -30,9 +30,9 @@ library;
 
 export 'src/engines/dh_pkcs3_engine.dart' hide dhDirectionalKeys;
 export 'src/engines/ecdh_engine.dart'
-    show EcdhEngine, X25519Engine, X448Engine, EcdhDirectionalKeys;
+    show EcdhEngine, X25519Engine, X448Engine, P256Engine, EcdhDirectionalKeys;
 export 'src/groups/dh_group.dart';
-export 'src/groups/ecdh_curve.dart';
+export 'src/groups/ecdh_curve.dart' show EcdhCurve;
 export 'src/keys/dh_key.dart' show DhKeyPair;
 export 'src/keys/dh_key_encoding.dart';
 export 'src/keys/dh_private_key.dart';

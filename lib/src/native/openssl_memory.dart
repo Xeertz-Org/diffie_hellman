@@ -12,8 +12,13 @@ final class OpenSslNames implements Finalizable {
   static final _free = NativeFinalizer(malloc.nativeFree);
 
   late final _algorithms = {
-    for (final curve in EcdhCurve.values) curve: _name(curve.algorithm),
+    for (final curve in EcdhCurve.values) curve: _name(curve.keyManagement),
   };
+  late final ecdh = _name(EcdhCurve.p256.keyExchange);
+  late final group = _name(ssl.OSSL_PKEY_PARAM_GROUP_NAME);
+  late final p256 = _name(EcdhCurve.p256.algorithm);
+  late final privateKey = _name(ssl.OSSL_PKEY_PARAM_PRIV_KEY);
+  late final publicKey = _name(ssl.OSSL_PKEY_PARAM_PUB_KEY);
   late final hkdf = _name(ssl.OSSL_KDF_NAME_HKDF_SHA256);
   late final salt = _name(ssl.OSSL_KDF_PARAM_SALT);
   late final key = _name(ssl.OSSL_KDF_PARAM_KEY);

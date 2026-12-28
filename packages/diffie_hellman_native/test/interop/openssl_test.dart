@@ -8,8 +8,8 @@ import 'dart:typed_data';
 import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:test/test.dart';
 
+import '../fixtures/ecdh_vectors.dart';
 import '../fixtures/native_host.dart';
-import '../fixtures/rfc7748.dart';
 
 void main() {
   if (!nativeHostSupported) return;
@@ -49,10 +49,12 @@ void main() {
 
   for (final vector in vectors) {
     final curve = vector.curve;
-    // PKCS#8 wrapping of Bob's published RFC 7748 example.
-    final prefix = curve == EcdhCurve.x25519
-        ? '302e020100300506032b656e04220420'
-        : '3046020100300506032b656f043a0438';
+    // PKCS#8 wrapping of Bob's published private bytes.
+    final prefix = switch (curve) {
+      EcdhCurve.x25519 => '302e020100300506032b656e04220420',
+      EcdhCurve.x448 => '3046020100300506032b656f043a0438',
+      EcdhCurve.p256 => '3041020100301306072a8648ce3d020106082a8648ce3d030107042730250201010420',
+    };
     final bob = hex('$prefix${vector.bob}');
 
     test(
@@ -95,6 +97,7 @@ void main() {
           '-peerkey',
           file.path,
         ], const []);
+        expect(alice.deriveSharedSecret(peer), shared);
         // These command arguments contain published test data only.
         final publicKeys = [vector.alicePublic, vector.bobPublic]..sort();
         final expected = await run([

@@ -1,3 +1,25 @@
+## 4.0.0
+
+### Breaking changes
+
+- Browser sessions use worker protocol 4. The updated app rejects older workers, even for X25519, X448 or finite-field sessions.
+- Exhaustive switches on `EcdhCurve` or `EcdhEngine` must handle `EcdhCurve.p256` or `P256Engine` respectively.
+
+### Added
+
+- Use P-256 (secp256r1) with `EcdhSession` on native platforms and in browsers, or with `P256Engine` on native platforms.
+- Call `deriveSharedSecret` on an engine or session for X25519, X448 or P-256 when a protocol specifies its own key derivation. For application keys, keep using `deriveKey` or `deriveDirectionalKeys`.
+- Read `privateKeyLength`, `publicKeyLength` and `sharedSecretLength` separately. For P-256 these are 32, 65 and 32 bytes.
+
+### Deprecated
+
+- `EcdhCurve.keyLength` still returns the private key length. Use the property for the value you are handling.
+
+### Migration
+
+- For elliptic curves, upgrade to `diffie_hellman` 4.0.0 and `diffie_hellman_native` 0.3.0 together. Existing X25519 and X448 keys need no conversion.
+- For browser sessions, reinstall the files you use in new directories and deploy them with the updated app: `dh.mjs` for finite fields, `runtime.mjs` and `crypto.wasm` for elliptic curves.
+
 ## 3.0.0
 
 ### Breaking changes

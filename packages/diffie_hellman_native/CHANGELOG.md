@@ -1,3 +1,21 @@
+## 0.3.0
+
+### Breaking changes
+
+- The browser worker now uses protocol 4. It must match the app, even when using only X25519 or X448.
+- Native builds that use `local_path` or a private mirror require the r3 binaries for all curves. The build rejects earlier files.
+
+### Added
+
+- OpenSSL 4.1.1 build `libcrypto-ecdh-4.1.1-r3` supports P-256 alongside X25519 and X448 on native platforms and in browsers.
+- The browser worker supports `EcdhSession.deriveSharedSecret` for protocols that specify their own key derivation.
+
+### Migration
+
+- Upgrade to `diffie_hellman_native` 0.3.0 and `diffie_hellman` 4.0.0 together. Existing X25519 and X448 keys need no conversion.
+- For browsers, reinstall `runtime.mjs` and `crypto.wasm` in a new directory and deploy both files with the updated app.
+- For `local_path` or a private mirror, replace the files with the `libcrypto-ecdh-4.1.1-r3` binaries for your targets. The default download selects them automatically.
+
 ## 0.2.0
 
 ### Breaking changes

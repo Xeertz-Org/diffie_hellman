@@ -5,7 +5,7 @@ import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
 import 'package:diffie_hellman/src/keys/codec/ecdh_public_key_codec.dart';
 import 'package:diffie_hellman/src/utils/bytes.dart';
 
-/// An immutable RFC 7748 public key.
+/// An immutable elliptic-curve public key.
 ///
 /// The engine checks whether the key gives a valid shared secret during
 /// agreement. Authenticate the key separately in your protocol.
@@ -18,33 +18,43 @@ final class EcdhPublicKey {
   /// The exact wire representation, as a read-only list of bytes.
   final Uint8List bytes;
 
-  /// Copies [bytes] in RFC 7748 format, without reversing their order.
+  /// Copies raw RFC 7748 bytes or a P-256 uncompressed SEC 1 point
+  /// (`04 || X || Y`, with two 32-byte big-endian coordinates).
   ///
-  /// Throws [ArgumentError] for an incorrect length or an out-of-range byte.
+  /// Checks the encoding, not curve membership. Throws [ArgumentError] for
+  /// an incorrect length, an out-of-range byte or an invalid point prefix.
   EcdhPublicKey.fromBytes(List<int> bytes, {required this.curve})
     : bytes = checkedBytes(
         bytes,
         'bytes',
-        length: curve.keyLength,
-      ).asUnmodifiableView();
+        length: curve.publicKeyLength,
+      ).asUnmodifiableView() {
+    if (curve == EcdhCurve.p256 && this.bytes.first != 0x04) {
+      throw ArgumentError('Expected an uncompressed P-256 point', 'bytes');
+    }
+  }
 
-  /// Reads RFC 8410 SubjectPublicKeyInfo and rejects other key formats with
+  /// Reads SubjectPublicKeyInfo and rejects other key formats with
   /// a [FormatException].
   factory EcdhPublicKey.fromDer(Uint8List der) {
     final (curve, bytes) = EcdhPublicKeyCodec.decodeDer(der);
-    return EcdhPublicKey.fromBytes(bytes, curve: curve);
+    try {
+      return EcdhPublicKey.fromBytes(bytes, curve: curve);
+    } on ArgumentError {
+      throw const FormatException('Invalid public key encoding');
+    }
   }
 
-  /// Reads a single RFC 8410 `PUBLIC KEY` block.
+  /// Reads a single `PUBLIC KEY` block.
   ///
   /// Throws [FormatException] for malformed or unsupported input.
   factory EcdhPublicKey.fromPem(String pem) =>
       EcdhPublicKey.fromDer(_pem.decode(pem));
 
-  /// Writes the RFC 8410 SubjectPublicKeyInfo as DER bytes.
+  /// Writes SubjectPublicKeyInfo as DER bytes.
   Uint8List toDer() => EcdhPublicKeyCodec.encodeDer(curve, bytes);
 
-  /// Writes an RFC 8410 `PUBLIC KEY` block.
+  /// Writes a `PUBLIC KEY` block.
   String toPem() => _pem.encode(toDer());
 
   @override

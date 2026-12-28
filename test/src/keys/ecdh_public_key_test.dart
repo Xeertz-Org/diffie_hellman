@@ -5,15 +5,41 @@ import 'package:diffie_hellman/diffie_hellman.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('reads the RFC 8291 server public key in OpenSSL PEM format', () {
+    const pem = '''
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/jP0qw3qcZFNtVgj9ztUlI9BMG2S
+BzLbuaWaUyhkgiAOWXp7e8JguhwieZhYCZLpOXMALzASooro8Gu7eOXsDw==
+-----END PUBLIC KEY-----
+''';
+    final key = EcdhPublicKey.fromPem(pem);
+    expect(key.curve.algorithm, 'P-256');
+    expect(key.bytes, hasLength(65));
+    expect(key.bytes.first, 4);
+    expect(key.toPem(), pem);
+    for (final prefix in [0, 2, 3, 6, 7]) {
+      final bytes = key.bytes.toList()..first = prefix;
+      expect(
+        () => EcdhPublicKey.fromBytes(bytes, curve: key.curve),
+        throwsArgumentError,
+      );
+      final der = key.toDer();
+      der[der.length - bytes.length] = prefix;
+      expect(() => EcdhPublicKey.fromDer(der), throwsFormatException);
+    }
+  });
+
   for (final curve in EcdhCurve.values) {
-    final input = Uint8List.fromList(List.generate(curve.keyLength, (i) => i));
+    final input = Uint8List.fromList(
+      List.generate(curve.publicKeyLength, (i) => i),
+    )..first = 4;
     final public = EcdhPublicKey.fromBytes(input, curve: curve);
 
     group(curve.algorithm, () {
       test('keeps an immutable copy and compares by curve and bytes', () {
         final bytes = Uint8List.fromList(input);
         final copy = EcdhPublicKey.fromBytes(bytes, curve: curve);
-        bytes.first ^= 1;
+        bytes.last ^= 1;
         expect(copy, public);
         expect(copy.hashCode, public.hashCode);
         expect(copy, isNot(EcdhPublicKey.fromBytes(bytes, curve: curve)));
@@ -28,8 +54,8 @@ void main() {
 
       test('rejects invalid raw encodings before copying to a byte array', () {
         for (final bytes in [
-          Uint8List(curve.keyLength - 1),
-          Uint8List(curve.keyLength + 1),
+          Uint8List(curve.publicKeyLength - 1)..first = 4,
+          Uint8List(curve.publicKeyLength + 1)..first = 4,
           public.bytes.toList()..first = -1,
           public.bytes.toList()..last = 256,
         ]) {
@@ -49,13 +75,14 @@ void main() {
         expect(EcdhPublicKey.fromPem(' \n$pem '), public);
       });
 
-      test('requires an exact RFC 8410 header, length and bit count', () {
+      test('requires an exact public key header, length and bit count', () {
         final der = public.toDer();
+        final unusedBits = der.length - input.length - 1;
         for (final malformed in [
           der.sublist(1),
           Uint8List.fromList([...der, 0]),
-          Uint8List.fromList(der)..[8] = 0x70, // Ed25519
-          Uint8List.fromList(der)..[11] = 1, // Unused bits
+          Uint8List.fromList(der)..[unusedBits - 3] ^= 1, // Wrong OID
+          Uint8List.fromList(der)..[unusedBits] = 1,
           Uint8List.fromList(der)..[1] = 0x80, // Indefinite length
         ]) {
           expect(() => EcdhPublicKey.fromDer(malformed), throwsFormatException);
@@ -66,7 +93,7 @@ void main() {
 
   test('rejects malformed, ambiguous or oversized PEM without echoing it', () {
     final key = EcdhPublicKey.fromBytes(
-      Uint8List(EcdhCurve.x25519.keyLength),
+      Uint8List(EcdhCurve.x25519.publicKeyLength),
       curve: EcdhCurve.x25519,
     );
     final pem = key.toPem();

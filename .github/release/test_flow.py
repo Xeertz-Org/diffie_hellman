@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import os
 import tarfile
 import tempfile
@@ -296,6 +297,97 @@ class HistoryTest(GitTest):
             api.reset_mock()
             prepare.prepare()
             api.assert_not_called()
+
+    def test_detailed_notes_do_not_determine_versions_or_replace_other_changes(self):
+        base = self.commit("prepare", plan(self.base, self.source).files)
+        native = PACKAGES[NATIVE]["path"]
+        change = self.commit(
+            "feat(keys)!: support another curve (#8)",
+            {"lib/keys.dart": "1", native + "lib/web.dart": "1"},
+        )
+        self.commit("fix(keys): preserve leading zeros", {"lib/keys.dart": "2"})
+        path = f".github/release/notes/{change}.json"
+        detail = {
+            "Breaking changes": ["Update exhaustive switches."],
+            "Added": ["Use another curve."],
+            "Migration": ["Existing keys are valid."],
+        }
+        source = self.commit(
+            "ci(release): describe the migration", {path: json.dumps({MAIN: detail})}
+        )
+        candidate = plan(base, source)
+        self.assertEqual(candidate.state["packages"], {MAIN: "3.0.0", NATIVE: "0.2.0"})
+        self.assertTrue(
+            candidate.files["CHANGELOG.md"].startswith(
+                "## 3.0.0\n\n### Breaking changes\n\n- Update exhaustive switches.\n\n"
+                "### Added\n\n- Use another curve.\n\n### Changes\n\n- keys: preserve leading zeros\n\n"
+                "### Migration\n\n- Existing keys are valid.\n\n## 2.2.0\n"
+            )
+        )
+        self.assertIn(
+            "### Breaking changes\n\n- keys: support another curve",
+            candidate.files[native + "CHANGELOG.md"],
+        )
+        for invalid in ({"Added": ["No migration."]}, {"Breaking changes": ["Bad\n## 1.0.0"]}):
+            tip = self.commit("ci(release): revise notes", {path: json.dumps({MAIN: invalid})})
+            with self.assertRaises(ValueError):
+                plan(base, tip)
+        self.assertEqual(plan(base, source), candidate)
+
+    def test_refresh_only_generated_notes_on_current_draft(self):
+        base = self.commit("prepare", plan(self.base, self.source).files)
+        self.ref("master", base)
+        change = self.commit("feat(keys)!: add a curve", {"lib/keys.dart": "1"})
+        details = {MAIN: {"Breaking changes": ["Update switches."], "Added": ["New curve."]}}
+        source = self.commit(
+            "ci(release): explain the change",
+            {f".github/release/notes/{change}.json": json.dumps(details)},
+        )
+        self.ref("dev", source)
+        candidate = plan(base, source)
+        old = self.commit("prepare", {**candidate.files, "CHANGELOG.md": "old notes"})
+        self.ref(candidate.branch, old)
+        draft = {"number": 21, "draft": True, "head": {"sha": old}}
+        with (
+            patch.object(prepare, "proposal", return_value=draft) as proposal,
+            patch.object(prepare, "api") as api,
+        ):
+            responses = [
+                {"sha": "tree"}, {"sha": "new"}, {"object": {"sha": base}},
+                {"object": {"sha": source}},
+            ]
+            api.side_effect = [*responses, {}]
+            prepare.prepare(refresh_notes=True)
+            expected = {
+                "path": "CHANGELOG.md", "type": "blob", "mode": "100644",
+                "content": candidate.files["CHANGELOG.md"],
+            }
+            self.assertEqual(api.call_args_list[0].kwargs["tree"], [expected])
+            self.assertEqual(api.call_args_list[1].kwargs["parents"], [old])
+            api.assert_called_with(
+                "git/refs/heads/" + candidate.branch, method="PATCH", sha="new", force=False
+            )
+            api.side_effect = [*responses[:3], {"object": {"sha": "new-dev"}}]
+            with self.assertRaisesRegex(ValueError, "dev advanced"):
+                prepare.prepare(refresh_notes=True)
+            api.side_effect = responses
+            proposal.side_effect = [draft, {**draft, "draft": False}]
+            with self.assertRaisesRegex(ValueError, "draft changed or was frozen"):
+                prepare.prepare(refresh_notes=True)
+            proposal.side_effect = None
+            api.reset_mock()
+            draft["draft"] = False
+            prepare.prepare(refresh_notes=True)
+            api.assert_not_called()
+            draft["draft"] = True
+            for path in ("lib/keys.dart", "pubspec.yaml"):
+                git("switch", "-q", "--detach", old)
+                bad = self.commit("unexpected", {path: "other"})
+                self.ref(candidate.branch, bad)
+                draft["head"]["sha"] = bad
+                with self.assertRaises(ValueError):
+                    prepare.prepare(refresh_notes=True)
+                api.assert_not_called()
 
     def test_release_freeze_sync_and_next_cycle(self):
         first = plan(self.base, self.source)

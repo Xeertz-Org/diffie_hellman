@@ -44,12 +44,13 @@ final class HkdfSha256 {
 
   DerivedKeys derive(
     Pointer<UnsignedChar> shared, {
+    required int sharedLength,
     required Uint8List salt,
     required Uint8List info,
     Uint8List? secondInfo,
     required int length,
   }) {
-    _parameters[0] = _key(shared, _first.length);
+    _parameters[0] = _key(shared, sharedLength);
     _parameters[1] = ssl.OSSL_PARAM_construct_octet_string(
       opensslNames.salt,
       _arena.bytes(salt).cast(),

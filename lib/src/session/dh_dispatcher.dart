@@ -63,6 +63,9 @@ final class DhDispatcher extends SessionDispatcher<DhPkcs3Engine> {
 
   @override
   Reply derive(DhPkcs3Engine engine, Request request) {
+    if (request.operation == Operation.sharedSecret) {
+      return const Reply(Status.unsupported);
+    }
     final peer = DhPublicKey(
       request.publicKey!.toBigInt(),
       parameter: engine.parameter,

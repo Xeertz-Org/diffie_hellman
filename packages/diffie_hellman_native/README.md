@@ -1,7 +1,7 @@
 # OpenSSL for diffie_hellman
 
 Add this package to [diffie_hellman](https://pub.dev/packages/diffie_hellman)
-to use **X25519 and X448** for elliptic-curve Diffie-Hellman (ECDH).
+to use **X25519, X448 and P-256** for elliptic-curve Diffie-Hellman (ECDH).
 It supplies OpenSSL for native apps and browsers. All public Dart types
 live in the main package. Apps that only use finite-field groups can omit
 this dependency.
@@ -12,7 +12,7 @@ this dependency.
 > Otherwise keep the key in the platform's protected storage.
 > See [long-lived keys](#long-lived-keys).
 
-**On the web, X25519 and X448 require `EcdhSession`** with the
+**On the web, all three curves require `EcdhSession`** with the
 [browser files](#browser-setup). Finite-field agreement still works both
 synchronously and asynchronously through the main package.
 
@@ -27,9 +27,16 @@ application's `pubspec.yaml`.
 
 ```yaml
 dependencies:
-  diffie_hellman: ^3.0.0
-  diffie_hellman_native: ^0.2.0
+  diffie_hellman: ^4.0.0
+  diffie_hellman_native: ^0.3.0
 ```
+
+**Upgrading from 0.2.0?** Update both packages together. P-256 requires
+the `libcrypto-ecdh-4.1.1-r3` build. If you use `local_path` or a private
+mirror, replace the binaries with r3 even for X25519 and X448. The default
+download selects r3 automatically. For browsers, install the matching
+[browser files](#browser-setup) in a new directory and deploy them with
+the app. Older workers are incompatible even for X25519 and X448.
 
 For a local checkout, point the main dependency at the repository root
 and the optional one at `packages/diffie_hellman_native` inside it.
@@ -55,7 +62,7 @@ void main() {
 
 ### Disable native OpenSSL
 
-Native builds include X25519 and X448 by default. To skip OpenSSL for the
+Native builds include all three curves by default. To skip OpenSSL for the
 whole app, even when another package depends on `diffie_hellman_native`,
 configure the [Dart build hook](https://dart.dev/tools/hooks) in your app's
 `pubspec.yaml`. For a Pub workspace, use the workspace root.
@@ -103,7 +110,7 @@ obtain `dh.mjs` separately from the main package.
 
 The elliptic-curve worker runs
 OpenSSL 4.1.1 compiled to WebAssembly, whether the app itself is compiled
-to JavaScript or WebAssembly. Both curves and directional derivation give
+to JavaScript or WebAssembly. All curves and directional derivation give
 the same results as the native engines. Applications choose these files
 explicitly. The native build hook does not bundle them.
 
@@ -233,7 +240,7 @@ targets. It compiles from source if you supply `openssl_archive`, enable a
 compiler sanitizer or target an Android or Apple version below the minimum
 in the table. Flutter still needs the tools for building and signing the app.
 
-[binaries]: https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r2
+[binaries]: https://github.com/Xeertz-Org/diffie_hellman/releases/tag/libcrypto-ecdh-4.1.1-r3
 
 ### Use local binaries
 
@@ -284,7 +291,7 @@ hooks:
   user_defines:
     diffie_hellman_native:
       build_mode: fetch
-      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r2/
+      release_base_url: https://artifacts.example.org/libcrypto-ecdh-4.1.1-r3/
 ```
 
 The package pins each file's size and SHA-256 digest in
@@ -347,7 +354,7 @@ each curve before accepting a private key. The checks run once per isolate
 on first use. Key agreement never switches to a system OpenSSL installation
 or another curve.
 
-X25519 and X448 implement classical elliptic-curve Diffie-Hellman (ECDH).
+X25519, X448 and P-256 implement classical elliptic-curve Diffie-Hellman (ECDH).
 They provide no post-quantum protection.
 
 ## Derive a key
@@ -380,8 +387,8 @@ Uint8List agree(
 ```
 
 Use `EcdhEngine.generate(curve)` with the curve agreed by your protocol,
-either `EcdhCurve.x25519` or `EcdhCurve.x448`. If the curve is fixed,
-you can call `X25519Engine.generate()` or `X448Engine.generate()` directly.
+`EcdhCurve.x25519`, `EcdhCurve.x448` or `EcdhCurve.p256`. For a fixed curve,
+call `X25519Engine.generate()`, `X448Engine.generate()` or `P256Engine.generate()`.
 Share `local.publicKey.bytes` and call `local.dispose()` in a `finally` block.
 The [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/example.dart) creates both peers and a
 fresh public session salt using the system random number generator.
@@ -405,15 +412,20 @@ with that label as `info`.
 
 ## Interoperability
 
-- Raw public and private keys use the byte order in
+- X25519 and X448 public and private keys use the byte order in
   [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748.html#section-6).
   X25519 uses 32 bytes and X448 uses 56. Agreement rejects a mismatched
   curve or an all-zero shared secret.
+- P-256 (secp256r1) requires a 32-byte big-endian private scalar in
+  the range 1 to n − 1 and a 65-byte uncompressed public point (`04 || X || Y`).
+  OpenSSL checks the point during agreement. The raw result is the 32-byte
+  big-endian x-coordinate, including any leading zero bytes.
 - `toDer()` and `EcdhPublicKey.fromDer()` use the standard binary
   SubjectPublicKeyInfo encoding in
-  [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410.html#section-4).
+  [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410.html#section-4) for X25519
+  and X448 or [RFC 5480](https://www.rfc-editor.org/rfc/rfc5480) for P-256.
   `toPem()` and `EcdhPublicKey.fromPem()` exchange a text `PUBLIC KEY` block.
-- The package applies the extract-and-expand key derivation function
+- `deriveKey` and `deriveDirectionalKeys` apply the extract-and-expand function
   [HKDF with SHA-256](https://www.rfc-editor.org/rfc/rfc5869.html).
   Use the raw agreement result as input key material. For the context,
   sort the two raw public keys lexicographically by unsigned byte. Concatenate
@@ -424,7 +436,7 @@ with that label as `info`.
   Include protocol, version, roles and purpose in the labels. The default
   length is 32 bytes per key. Valid lengths are 1 through 8160. Shorter
   outputs are prefixes of longer ones with identical inputs.
-- Each label can use up to 960 bytes for X25519 or 912 for X448, leaving
+- Each label can use up to 960 bytes for X25519, 912 for X448 or 894 for P-256, leaving
   the rest of the [OpenSSL context](https://docs.openssl.org/4.1/man7/EVP_KDF-HKDF/)
   for the two public keys. An empty salt and an empty single-key `info`
   are accepted for protocols that specify them.
@@ -442,8 +454,10 @@ public key. The caller owns the input and the returned application keys.
 Protect them and erase mutable copies when done. Dart cannot guarantee
 erasure of all copies.
 
-Neither interface returns a private key or a raw shared secret. This is an
-API restriction. The native memory belongs to the application process.
+Neither interface exports a private key. The raw secret stays in OpenSSL
+unless you call `deriveSharedSecret(peer)` on the engine or session. Only
+use that method when a protocol specifies its own key derivation. Never use
+the raw secret directly as an encryption key. Erase it after use.
 
 ## Long-lived keys
 
@@ -466,14 +480,14 @@ try {
   on each platform.
 - `EcdhEngine.fromPrivateKeyBytes` opens the same bytes synchronously on
   native platforms. OpenSSL derives the same public key every time.
-- Save the public key too and compare it after opening. Damaged bytes of the
-  right length would otherwise open as a different identity.
+- Save the public key too and compare it after opening. Damaged bytes can
+  still open as a different identity.
 - Agree on a fresh salt for every conversation. The same two pairs, salt and
   labels always produce the same key.
 - A key created with `generate` cannot be saved later. Decide first.
 
 See the [runnable example](https://github.com/Xeertz-Org/diffie_hellman/blob/master/packages/diffie_hellman_native/example/persistence.dart),
-which reopens an identity and agrees on a new key.
+which reopens a P-256 identity and agrees on a new key.
 
 ## Development
 

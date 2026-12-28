@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:diffie_hellman/src/groups/ecdh_curve.dart';
 
 /// Change this when the message layout or the meaning of an operation changes.
-const sessionProtocol = 3;
+const sessionProtocol = 4;
 
 enum SessionFamily { dh, ecdh }
 
@@ -11,7 +11,7 @@ enum SessionFamily { dh, ecdh }
 /// objects nor their potentially stateful getters cross the worker boundary.
 typedef Domain = ({Uint8List p, Uint8List g, Uint8List? q, int? l});
 
-enum Operation { generate, importKey, derive, close }
+enum Operation { generate, importKey, derive, close, sharedSecret }
 
 enum Status { ready, ok, unsupported, missing, integrity, invalid, failed }
 
@@ -65,7 +65,8 @@ final class Reply {
       case Status.integrity:
         throw StateError('The web module failed its integrity check');
       case Status.invalid:
-        if (operation == Operation.derive) {
+        if (operation == Operation.derive ||
+            operation == Operation.sharedSecret) {
           throw ArgumentError('Invalid peer public key', 'otherPublicKey');
         }
         throw ArgumentError('Invalid key agreement input');

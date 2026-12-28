@@ -7,7 +7,7 @@ void main() {
   test('creates distinct private keys without the native asset', () {
     for (final curve in EcdhCurve.values) {
       final key = curve.generatePrivateKeyBytes();
-      expect(key, hasLength(curve == EcdhCurve.x25519 ? 32 : 56));
+      expect(key, hasLength(curve == EcdhCurve.x448 ? 56 : 32));
       expect(key.toSet().length, greaterThan(8), reason: 'every byte varies');
       expect(curve.generatePrivateKeyBytes(), isNot(key));
     }
@@ -36,7 +36,7 @@ void main() {
   for (final curve in EcdhCurve.values) {
     test('${curve.algorithm} sessions require explicit support', () async {
       expect(await EcdhSession.supports(curve), isFalse);
-      final bytes = Uint8List(curve.keyLength);
+      final bytes = Uint8List(curve.privateKeyLength)..last = 1;
       for (final open in <Future<EcdhSession> Function()>[
         () => EcdhSession.generate(curve),
         () => EcdhSession.fromPrivateKeyBytes(bytes, curve: curve),
@@ -46,16 +46,19 @@ void main() {
     });
 
     test('${curve.algorithm} constructors require the native asset', () {
-      final bytes = Uint8List(curve.keyLength);
+      final bytes = Uint8List(curve.privateKeyLength)..last = 1;
       for (final create in <EcdhEngine Function()>[
         () => EcdhEngine.generate(curve),
         () => EcdhEngine.fromPrivateKeyBytes(bytes, curve: curve),
         if (curve == EcdhCurve.x25519) ...[
           X25519Engine.generate,
           () => X25519Engine.fromPrivateKeyBytes(bytes),
-        ] else ...[
+        ] else if (curve == EcdhCurve.x448) ...[
           X448Engine.generate,
           () => X448Engine.fromPrivateKeyBytes(bytes),
+        ] else ...[
+          P256Engine.generate,
+          () => P256Engine.fromPrivateKeyBytes(bytes),
         ],
       ]) {
         expect(

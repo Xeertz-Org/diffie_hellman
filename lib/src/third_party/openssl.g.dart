@@ -154,6 +154,15 @@ external ffi.Pointer<evp_pkey_ctx_st> EVP_PKEY_CTX_new_from_pkey(
 
 @meta.RecordUse()
 @ffi.Native<
+  ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>, ffi.Pointer<ossl_param_st>)
+>(symbol: 'diffie_hellman_v1_EVP_PKEY_CTX_set_params')
+external int EVP_PKEY_CTX_set_params(
+  ffi.Pointer<evp_pkey_ctx_st> ctx,
+  ffi.Pointer<ossl_param_st> params,
+);
+
+@meta.RecordUse()
+@ffi.Native<
   ffi.Int Function(
     ffi.Pointer<evp_pkey_ctx_st>,
     ffi.Pointer<ffi.UnsignedChar>,
@@ -192,11 +201,51 @@ external void EVP_PKEY_free(ffi.Pointer<evp_pkey_st> pkey);
   ffi.Int Function(
     ffi.Pointer<evp_pkey_ctx_st>,
     ffi.Pointer<ffi.Pointer<evp_pkey_st>>,
+    ffi.Int,
+    ffi.Pointer<ossl_param_st>,
+  )
+>(symbol: 'diffie_hellman_v1_EVP_PKEY_fromdata')
+external int EVP_PKEY_fromdata(
+  ffi.Pointer<evp_pkey_ctx_st> ctx,
+  ffi.Pointer<ffi.Pointer<evp_pkey_st>> ppkey,
+  int selection,
+  ffi.Pointer<ossl_param_st> param,
+);
+
+@meta.RecordUse()
+@ffi.Native<ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>)>(
+  symbol: 'diffie_hellman_v1_EVP_PKEY_fromdata_init',
+)
+external int EVP_PKEY_fromdata_init(ffi.Pointer<evp_pkey_ctx_st> ctx);
+
+@meta.RecordUse()
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<evp_pkey_ctx_st>,
+    ffi.Pointer<ffi.Pointer<evp_pkey_st>>,
   )
 >(symbol: 'diffie_hellman_v1_EVP_PKEY_generate')
 external int EVP_PKEY_generate(
   ffi.Pointer<evp_pkey_ctx_st> ctx,
   ffi.Pointer<ffi.Pointer<evp_pkey_st>> ppkey,
+);
+
+@meta.RecordUse()
+@ffi.Native<
+  ffi.Int Function(
+    ffi.Pointer<evp_pkey_st>,
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.UnsignedChar>,
+    ffi.Size,
+    ffi.Pointer<ffi.Size>,
+  )
+>(symbol: 'diffie_hellman_v1_EVP_PKEY_get_octet_string_param')
+external int EVP_PKEY_get_octet_string_param(
+  ffi.Pointer<evp_pkey_st> pkey,
+  ffi.Pointer<ffi.Char> key_name,
+  ffi.Pointer<ffi.UnsignedChar> buf,
+  int max_buf_sz,
+  ffi.Pointer<ffi.Size> out_sz,
 );
 
 @meta.RecordUse()
@@ -263,6 +312,20 @@ external ffi.Pointer<evp_pkey_st> EVP_PKEY_new_raw_public_key_ex(
 external void OPENSSL_cleanse(ffi.Pointer<ffi.Void> ptr, int len);
 
 @meta.RecordUse()
+@ffi.Native<
+  ossl_param_st Function(
+    ffi.Pointer<ffi.Char>,
+    ffi.Pointer<ffi.UnsignedChar>,
+    ffi.Size,
+  )
+>(symbol: 'diffie_hellman_v1_OSSL_PARAM_construct_BN', isLeaf: true)
+external ossl_param_st OSSL_PARAM_construct_BN(
+  ffi.Pointer<ffi.Char> key,
+  ffi.Pointer<ffi.UnsignedChar> buf,
+  int bsize,
+);
+
+@meta.RecordUse()
 @ffi.Native<ossl_param_st Function()>(
   symbol: 'diffie_hellman_v1_OSSL_PARAM_construct_end',
   isLeaf: true,
@@ -285,6 +348,16 @@ external ossl_param_st OSSL_PARAM_construct_int(
 external ossl_param_st OSSL_PARAM_construct_octet_string(
   ffi.Pointer<ffi.Char> key,
   ffi.Pointer<ffi.Void> buf,
+  int bsize,
+);
+
+@meta.RecordUse()
+@ffi.Native<
+  ossl_param_st Function(ffi.Pointer<ffi.Char>, ffi.Pointer<ffi.Char>, ffi.Size)
+>(symbol: 'diffie_hellman_v1_OSSL_PARAM_construct_utf8_string', isLeaf: true)
+external ossl_param_st OSSL_PARAM_construct_utf8_string(
+  ffi.Pointer<ffi.Char> key,
+  ffi.Pointer<ffi.Char> buf,
   int bsize,
 );
 
@@ -395,6 +468,13 @@ class _SymbolAddresses {
       ffi.Native.addressOf(self.EVP_PKEY_CTX_new_from_pkey);
   ffi.Pointer<
     ffi.NativeFunction<
+      ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>, ffi.Pointer<ossl_param_st>)
+    >
+  >
+  get EVP_PKEY_CTX_set_params =>
+      ffi.Native.addressOf(self.EVP_PKEY_CTX_set_params);
+  ffi.Pointer<
+    ffi.NativeFunction<
       ffi.Int Function(
         ffi.Pointer<evp_pkey_ctx_st>,
         ffi.Pointer<ffi.UnsignedChar>,
@@ -421,10 +501,39 @@ class _SymbolAddresses {
       ffi.Int Function(
         ffi.Pointer<evp_pkey_ctx_st>,
         ffi.Pointer<ffi.Pointer<evp_pkey_st>>,
+        ffi.Int,
+        ffi.Pointer<ossl_param_st>,
+      )
+    >
+  >
+  get EVP_PKEY_fromdata => ffi.Native.addressOf(self.EVP_PKEY_fromdata);
+  ffi.Pointer<
+    ffi.NativeFunction<ffi.Int Function(ffi.Pointer<evp_pkey_ctx_st>)>
+  >
+  get EVP_PKEY_fromdata_init =>
+      ffi.Native.addressOf(self.EVP_PKEY_fromdata_init);
+  ffi.Pointer<
+    ffi.NativeFunction<
+      ffi.Int Function(
+        ffi.Pointer<evp_pkey_ctx_st>,
+        ffi.Pointer<ffi.Pointer<evp_pkey_st>>,
       )
     >
   >
   get EVP_PKEY_generate => ffi.Native.addressOf(self.EVP_PKEY_generate);
+  ffi.Pointer<
+    ffi.NativeFunction<
+      ffi.Int Function(
+        ffi.Pointer<evp_pkey_st>,
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.UnsignedChar>,
+        ffi.Size,
+        ffi.Pointer<ffi.Size>,
+      )
+    >
+  >
+  get EVP_PKEY_get_octet_string_param =>
+      ffi.Native.addressOf(self.EVP_PKEY_get_octet_string_param);
   ffi.Pointer<
     ffi.NativeFunction<
       ffi.Int Function(
@@ -470,6 +579,17 @@ class _SymbolAddresses {
     ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Size)>
   >
   get OPENSSL_cleanse => ffi.Native.addressOf(self.OPENSSL_cleanse);
+  ffi.Pointer<
+    ffi.NativeFunction<
+      ossl_param_st Function(
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.UnsignedChar>,
+        ffi.Size,
+      )
+    >
+  >
+  get OSSL_PARAM_construct_BN =>
+      ffi.Native.addressOf(self.OSSL_PARAM_construct_BN);
   ffi.Pointer<ffi.NativeFunction<ossl_param_st Function()>>
   get OSSL_PARAM_construct_end =>
       ffi.Native.addressOf(self.OSSL_PARAM_construct_end);
@@ -491,6 +611,17 @@ class _SymbolAddresses {
   >
   get OSSL_PARAM_construct_octet_string =>
       ffi.Native.addressOf(self.OSSL_PARAM_construct_octet_string);
+  ffi.Pointer<
+    ffi.NativeFunction<
+      ossl_param_st Function(
+        ffi.Pointer<ffi.Char>,
+        ffi.Pointer<ffi.Char>,
+        ffi.Size,
+      )
+    >
+  >
+  get OSSL_PARAM_construct_utf8_string =>
+      ffi.Native.addressOf(self.OSSL_PARAM_construct_utf8_string);
   ffi.Pointer<ffi.NativeFunction<ffi.UnsignedLong Function()>>
   get OpenSSL_version_num => ffi.Native.addressOf(self.OpenSSL_version_num);
 }
@@ -498,6 +629,10 @@ class _SymbolAddresses {
 const int EVP_KDF_HKDF_MODE_EXPAND_ONLY = 2;
 
 const int EVP_KDF_HKDF_MODE_EXTRACT_ONLY = 1;
+
+const int EVP_PKEY_KEYPAIR = 135;
+
+const int EVP_PKEY_PUBLIC_KEY = 134;
 
 const int OPENSSL_VERSION_MAJOR = 4;
 
@@ -512,6 +647,12 @@ const String OSSL_KDF_PARAM_KEY = 'key';
 const String OSSL_KDF_PARAM_MODE = 'mode';
 
 const String OSSL_KDF_PARAM_SALT = 'salt';
+
+const String OSSL_PKEY_PARAM_GROUP_NAME = 'group';
+
+const String OSSL_PKEY_PARAM_PRIV_KEY = 'priv';
+
+const String OSSL_PKEY_PARAM_PUB_KEY = 'pub';
 
 final class evp_kdf_ctx_st extends ffi.Opaque {}
 

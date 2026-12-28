@@ -50,9 +50,21 @@ abstract final class OpenSslProvider {
   }
 
   static bool _hasCurve(EcdhCurve curve) {
+    if (curve == EcdhCurve.p256) {
+      try {
+        if (!hasEcSymbols) return false;
+      } on ArgumentError {
+        // RFC 7748-only assets do not export the EC parameter functions.
+        return false;
+      }
+    }
     final name = opensslNames.algorithm(curve);
     final keys = ssl.EVP_KEYMGMT_fetch(nullptr, name, nullptr);
-    final exchange = ssl.EVP_KEYEXCH_fetch(nullptr, name, nullptr);
+    final exchange = ssl.EVP_KEYEXCH_fetch(
+      nullptr,
+      curve == EcdhCurve.p256 ? opensslNames.ecdh : name,
+      nullptr,
+    );
     ssl.EVP_KEYMGMT_free(keys);
     ssl.EVP_KEYEXCH_free(exchange);
     if (keys != nullptr && exchange != nullptr) return true;

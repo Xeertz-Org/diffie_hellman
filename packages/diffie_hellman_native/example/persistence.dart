@@ -8,7 +8,7 @@ import 'package:diffie_hellman/diffie_hellman.dart';
 Future<void> main() async {
   // Stands in for protected storage. A real app must never use plain files.
   final storage = <String, String>{};
-  await _create(storage, EcdhCurve.x25519);
+  await _create(storage, EcdhCurve.p256);
 
   final local = await _open(storage);
   try {

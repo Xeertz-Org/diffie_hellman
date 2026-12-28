@@ -32,7 +32,7 @@ Map<String, String> releaseNotes(String runId) {
   final body =
       '''
 Built `libcrypto` from the [official **OpenSSL** $opensslVersion sources]($source) for Android, iOS, Linux, macOS and Windows.
-Each native binary exports only the functions `$libraryName` needs for X25519 and X448.
+Each native binary exports only the functions `$libraryName` needs for X25519, X448 and P-256.
 
 For browsers, deploy `runtime.mjs` and `crypto.wasm` together to run the same curves with OpenSSL WebAssembly.
 
@@ -49,7 +49,7 @@ This project is not affiliated with or endorsed by the **OpenSSL** Project.
 </details>''';
   final revision = releaseTag.split('-').last;
   return {
-    'name': 'libcrypto $opensslVersion · X25519 & X448 · $revision',
+    'name': 'libcrypto $opensslVersion · X25519, X448 & P-256 · $revision',
     'body': body,
   };
 }

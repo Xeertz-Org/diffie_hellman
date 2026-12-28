@@ -42,13 +42,13 @@ void main() {
       const repo = 'https://github.com/Xeertz-Org/diffie_hellman';
       expect(
         notes['name'],
-        'libcrypto $opensslVersion · X25519 & X448 · ${releaseTag.split('-').last}',
+        'libcrypto $opensslVersion · X25519, X448 & P-256 · ${releaseTag.split('-').last}',
       );
       final body = notes['body']!;
       final summary = body.split('\n\n').first;
       expect(summary, startsWith('Built `libcrypto`'));
       expect(summary, contains('Android, iOS, Linux, macOS and Windows'));
-      expect(summary, contains('X25519 and X448'));
+      expect(summary, contains('X25519, X448 and P-256'));
       expect(summary, contains('`$libraryName`'));
       expect(body, contains('WebAssembly'));
       expect(body, contains('README.md#browser-setup'));

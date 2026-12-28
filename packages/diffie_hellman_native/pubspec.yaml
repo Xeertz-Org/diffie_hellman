@@ -1,6 +1,6 @@
 name: diffie_hellman_native
 description: OpenSSL for X25519, X448 and P-256 in diffie_hellman. Native libcrypto for Android, iOS, Linux, macOS and Windows, plus WebAssembly for browsers.
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/Xeertz-Org/diffie_hellman/tree/master/packages/diffie_hellman_native
 topics:
   - diffie-hellman

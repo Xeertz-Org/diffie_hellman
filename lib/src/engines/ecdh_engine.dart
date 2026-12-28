@@ -19,8 +19,8 @@ import 'package:diffie_hellman/src/utils/bytes.dart';
 /// All constructors throw [UnsupportedError] if the selected curve is
 /// unavailable. The engine never selects a different algorithm.
 ///
-/// Generated private keys and raw shared secrets stay in native memory and
-/// cannot be exported. To reopen the same pair later, create its bytes with
+/// Generated private keys stay in OpenSSL. Only [deriveSharedSecret] returns
+/// a raw shared secret. To reopen the same pair later, create its bytes with
 /// [EcdhCurve.generatePrivateKeyBytes]. The engine cannot be sent to another
 /// isolate. Share only [publicKey] with a peer.
 /// Always call [dispose] in a `finally` block.
@@ -41,16 +41,17 @@ sealed class EcdhEngine {
   factory EcdhEngine._forKey(OpenSslKey key) => switch (key.publicKey.curve) {
     EcdhCurve.x25519 => X25519Engine._(key),
     EcdhCurve.x448 => X448Engine._(key),
+    EcdhCurve.p256 => P256Engine._(key),
   };
 
   /// Generates a fresh key pair on the [curve] selected by the protocol.
   factory EcdhEngine.generate(EcdhCurve curve) =>
       EcdhEngine._forKey(OpenSslKey.generate(curve));
 
-  /// Imports raw RFC 7748 private [bytes] and derives the public key.
+  /// Imports raw RFC 7748 private [bytes] or a big-endian P-256 scalar.
   ///
   /// The caller retains the original bytes. Throws [ArgumentError] for an
-  /// incorrect length or a value outside the byte range.
+  /// incorrect length, a non-byte value or a scalar outside 1 to n − 1.
   factory EcdhEngine.fromPrivateKeyBytes(
     List<int> bytes, {
     required EcdhCurve curve,
@@ -64,6 +65,20 @@ sealed class EcdhEngine {
 
   /// Whether this engine has released its private key.
   bool get isDisposed => _key.isDisposed;
+
+  /// Returns the raw shared secret for protocols that specify their own
+  /// key derivation. Prefer [deriveKey] for application keys.
+  ///
+  /// Authenticate [otherPublicKey] first. The result is the RFC 7748 output
+  /// or the 32-byte big-endian P-256 x-coordinate, including leading zeros.
+  /// Do not use it directly as a key. Erase the returned bytes after use.
+  /// Throws [ArgumentError] for an invalid peer or a different curve, and
+  /// [StateError] after [dispose].
+  Uint8List deriveSharedSecret(EcdhPublicKey otherPublicKey) {
+    if (isDisposed) throw StateError('The private key has been disposed');
+    checkPeerCurve(curve, otherPublicKey);
+    return _key.deriveSharedSecret(otherPublicKey);
+  }
 
   /// Derives [length] bytes with HKDF-SHA256. Keep the result private.
   ///
@@ -151,6 +166,19 @@ final class X448Engine extends EcdhEngine {
   /// copy separately. Prefer [X448Engine.generate] for new keys.
   X448Engine.fromPrivateKeyBytes(List<int> bytes)
     : this._(OpenSslKey.fromBytes(EcdhCurve.x448, bytes));
+}
+
+/// NIST P-256 key agreement with a 65-byte uncompressed public key.
+final class P256Engine extends EcdhEngine {
+  P256Engine._(super.key) : super._();
+
+  /// Generates a fresh private key inside OpenSSL.
+  P256Engine.generate() : this._(OpenSslKey.generate(EcdhCurve.p256));
+
+  /// Imports a 32-byte big-endian scalar in the range 1 to n − 1.
+  /// Protect and erase the caller's copy separately.
+  P256Engine.fromPrivateKeyBytes(List<int> bytes)
+    : this._(OpenSslKey.fromBytes(EcdhCurve.p256, bytes));
 }
 
 /// Sending and receiving keys for the local peer. Keep both keys private.

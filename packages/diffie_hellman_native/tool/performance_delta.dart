@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:diffie_hellman/diffie_hellman.dart';
 
-import '../test/fixtures/rfc7748.dart';
+import '../test/fixtures/ecdh_vectors.dart';
 
 const _iterations = 128;
 const _samples = 15;

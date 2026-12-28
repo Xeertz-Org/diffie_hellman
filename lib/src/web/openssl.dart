@@ -24,6 +24,10 @@ extension type OpenSsl(JSObject _) implements JSObject {
   external int extractOnly();
   @JS('_dh_expand_only')
   external int expandOnly();
+  @JS('_dh_keypair')
+  external int keyPairSelection();
+  @JS('_dh_public_key')
+  external int publicKeySelection();
   @JS('_dh_openssl_version')
   external int headerVersion();
   @JS('_OpenSSL_version_num')
@@ -48,6 +52,14 @@ extension type OpenSsl(JSObject _) implements JSObject {
   external int initGeneration(int context);
   @JS('_EVP_PKEY_generate')
   external int generate(int context, int key);
+  @JS('_EVP_PKEY_CTX_set_params')
+  external int setParameters(int context, int parameters);
+  @JS('_EVP_PKEY_fromdata_init')
+  external int initImport(int context);
+  @JS('_EVP_PKEY_fromdata')
+  external int importKey(int context, int key, int selection, int parameters);
+  @JS('_EVP_PKEY_get_octet_string_param')
+  external int getOctets(int key, int name, int bytes, int size, int written);
   @JS('_EVP_PKEY_new_raw_private_key_ex')
   external int importPrivate(
     int context,
@@ -94,4 +106,8 @@ extension type OpenSsl(JSObject _) implements JSObject {
   external void octets(int result, int name, int bytes, int length);
   @JS('_OSSL_PARAM_construct_int')
   external void integer(int result, int name, int value);
+  @JS('_OSSL_PARAM_construct_BN')
+  external void bigNumber(int result, int name, int bytes, int length);
+  @JS('_OSSL_PARAM_construct_utf8_string')
+  external void utf8String(int result, int name, int bytes, int length);
 }

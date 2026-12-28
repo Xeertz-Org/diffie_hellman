@@ -22,7 +22,7 @@ void main() {
     return;
   }
 
-  test('the native asset advertises both curves before key generation', () {
+  test('the native asset advertises every curve before key generation', () {
     expect(EcdhEngine.isAvailable, isTrue);
     for (final curve in EcdhCurve.values) {
       expect(EcdhEngine.supports(curve), isTrue, reason: curve.algorithm);
@@ -46,7 +46,10 @@ void main() {
         expect(alice.curve, curve);
         expect(alice.publicKey, isNot(peer));
         expect(peer.curve, curve);
-        expect(peer.bytes, hasLength(curve.keyLength));
+        expect(peer.bytes, hasLength(curve.publicKeyLength));
+        final secret = alice.deriveSharedSecret(peer);
+        expect(secret, hasLength(curve.sharedSecretLength));
+        expect(secret, bob.deriveSharedSecret(alice.publicKey));
         final salt = [0, 7, 255];
         final outgoing = alice.deriveDirectionalKeys(
           peer,
@@ -66,9 +69,10 @@ void main() {
       });
 
       test('rejects unusable peers and can continue with a valid one', () {
-        for (final first in [0, 1]) {
-          final bytes = Uint8List(curve.keyLength)..first = first;
+        for (final first in curve == EcdhCurve.p256 ? [4] : [0, 1]) {
+          final bytes = Uint8List(curve.publicKeyLength)..first = first;
           final invalid = EcdhPublicKey.fromBytes(bytes, curve: curve);
+          expect(() => alice.deriveSharedSecret(invalid), throwsArgumentError);
           expect(() => alice.deriveKey(invalid, salt: []), throwsArgumentError);
           expect(
             () => alice.deriveDirectionalKeys(
@@ -87,9 +91,13 @@ void main() {
       });
 
       test('rejects a public key from a different curve', () {
-        final other = EcdhCurve.values.singleWhere((value) => value != curve);
+        final other = EcdhCurve.values.firstWhere((value) => value != curve);
         final key = EcdhEngine.generate(other);
         addTearDown(key.dispose);
+        expect(
+          () => alice.deriveSharedSecret(key.publicKey),
+          throwsArgumentError,
+        );
         expect(
           () => alice.deriveKey(key.publicKey, salt: []),
           throwsArgumentError,
@@ -122,7 +130,11 @@ void main() {
             throwsRangeError,
           );
         }
-        final maximum = curve == EcdhCurve.x25519 ? 960 : 912;
+        final maximum = switch (curve) {
+          EcdhCurve.x25519 => 960,
+          EcdhCurve.x448 => 912,
+          EcdhCurve.p256 => 894,
+        };
         final send = Uint8List(maximum);
         final receive = Uint8List(maximum)..last = 1;
         for (final length in [1, 8160]) {
@@ -190,7 +202,7 @@ void main() {
 
       test('rejects invalid bytes without printing private inputs', () {
         for (final invalid in [-1, 256]) {
-          final bytes = List.filled(curve.keyLength, 74)..last = invalid;
+          final bytes = List.filled(curve.privateKeyLength, 74)..last = invalid;
           expect(
             () => EcdhEngine.fromPrivateKeyBytes(bytes, curve: curve),
             throwsA(
@@ -227,7 +239,10 @@ void main() {
             );
           }
         }
-        for (final size in [curve.keyLength - 1, curve.keyLength + 1]) {
+        for (final size in [
+          curve.privateKeyLength - 1,
+          curve.privateKeyLength + 1,
+        ]) {
           expect(
             () => EcdhEngine.fromPrivateKeyBytes(Uint8List(size), curve: curve),
             throwsArgumentError,
@@ -243,6 +258,7 @@ void main() {
         expect(alice.isDisposed, isTrue);
         expect(alice.curve, curve);
         expect(alice.publicKey, public);
+        expect(() => alice.deriveSharedSecret(peer), throwsStateError);
         expect(() => alice.deriveKey(peer, salt: []), throwsStateError);
         expect(
           () => alice.deriveDirectionalKeys(

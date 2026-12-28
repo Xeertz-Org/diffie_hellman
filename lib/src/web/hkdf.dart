@@ -51,13 +51,14 @@ final class HkdfSha256 {
 
   DerivedKeys derive(
     int shared, {
+    required int sharedLength,
     required Uint8List salt,
     required Uint8List info,
     Uint8List? secondInfo,
     required int length,
   }) {
     final key = _arena.name('key');
-    _ssl.octets(_parameter(0), key, shared, _first.length);
+    _ssl.octets(_parameter(0), key, shared, sharedLength);
     _ssl.octets(
       _parameter(1),
       _arena.name('salt'),

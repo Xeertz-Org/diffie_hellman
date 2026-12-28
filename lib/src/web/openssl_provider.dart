@@ -45,9 +45,9 @@ abstract final class OpenSslProvider {
 
   static bool _hasCurve(WasmArena arena, EcdhCurve curve) {
     final ssl = arena.ssl;
-    final name = arena.name(curve.algorithm);
+    final name = arena.name(curve.keyManagement);
     final keys = ssl.fetchKeyManagement(0, name, 0);
-    final exchange = ssl.fetchExchange(0, name, 0);
+    final exchange = ssl.fetchExchange(0, arena.name(curve.keyExchange), 0);
     ssl.freeKeyManagement(keys);
     ssl.freeExchange(exchange);
     if (keys != 0 && exchange != 0) return true;

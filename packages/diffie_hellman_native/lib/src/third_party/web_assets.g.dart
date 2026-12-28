@@ -2,13 +2,13 @@
 
 const webAssetHashes = {
   'crypto.wasm':
-      '3d1c9f4795979cad2a0b216e0f43560db89a149f7279a2db6dcd13f785434a24',
+      'aa61bc9f783c7bd243b1917178b45245955d9985568bd9943267d728de8a6fc7',
   'runtime.mjs':
-      'a28d46b251fc1e46a3db9dd7e0c6d3b63d099b1633d3164a7b3cc78c10779e0d',
+      '28033a17716e44e71a832ba63544dc17a250f5d18ce20b18a2a26ee63bb8a30f',
 };
 
 const webSourceHash =
-    'e30076bd3832de69a18a068160aac0681ab080e61fc7871d15e519183cdbe9cb';
+    '9cdafdfbde715b0447663bf1a131141aa68392a668676ab16a09916e7a4359fb';
 
 const webSourcePaths = [
   'lib/src/base/pem_block.dart',
@@ -29,6 +29,7 @@ const webSourcePaths = [
   'lib/src/web/openssl_key.dart',
   'lib/src/web/openssl_memory.dart',
   'lib/src/web/openssl_provider.dart',
+  'lib/src/web/p256.dart',
   'packages/diffie_hellman_native/lib/src/hook/build_crypto.dart',
   'packages/diffie_hellman_native/lib/src/hook/openssl_source.dart',
   'packages/diffie_hellman_native/lib/src/hook/openssl_target.dart',
